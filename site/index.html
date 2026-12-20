@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Qbiq — proofs and programs in one small language</title>
-<meta name="description" content="Qbiq is a minimal, strict language with full dependent types, cubical type theory where univalence computes, and algebraic effects typed by rows.">
+<meta name="description" content="Qbiq is a minimal, strict language with full dependent types, cubical type theory where univalence computes, algebraic effects typed by rows, and a homoiconic Lean-shaped syntax that grows with macros.">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -25,37 +25,35 @@
 
 <section class="hero">
   <div class="hero-text">
-    <p class="status"><span class="dot"></span>Specification v0.2 · design stage · implementation starts at milestone M1</p>
+    <p class="status"><span class="dot"></span>Specification v0.3 · design stage · implementation starts at milestone M1</p>
     <h1>Proofs and programs<br>in one small language.</h1>
-    <p class="lede">Qbiq has full dependent types, cubical type theory in which univalence <em>computes</em>, and algebraic effects typed by rows. Its syntax is shaped like Rust, and it cuts every feature that can be written another way.</p>
+    <p class="lede">Qbiq has full dependent types, cubical type theory in which univalence <em>computes</em>, and algebraic effects typed by rows. Its syntax is shaped like Lean 4, ASCII only and homoiconic: code is data, and everything beyond a tiny core grammar is a macro.</p>
     <div class="cta">
       <a class="btn primary" href="#why">Why a new language</a>
       <a class="btn" href="https://github.com/Volland/qbiq/blob/main/tg.md/overview.md">Read the spec</a>
     </div>
   </div>
   <figure class="code-card hero-code">
-    <figcaption><span>counter.qb</span></figcaption>
-<pre><code class="qb">effect State&lt;S: Type&gt; {
-    fn get() -&gt; S;
-    fn put(s: S) -&gt; ();
-}
+    <figcaption><span>counter.qb</span><span class="tag">T7</span></figcaption>
+<pre><code class="qb">effect State (S : Type) where
+  get : Unit -&gt; S
+  put : S -&gt; Unit
 
-fn counter() -&gt; Nat / {State&lt;Nat&gt;} {
-    put(get() + 1); put(get() + 1); put(get() + 1);
-    get()
-}
+def counter () : Eff {State Nat} Nat :=
+  State.put (State.get () + 1)
+  State.put (State.get () + 1)
+  State.put (State.get () + 1)
+  State.get ()
 
-// Handled, it is a pure value: the proof is refl.
-theorem counter_three()
-    -&gt; run_state(0, counter) == (3, 3) {
-    |_i| (3, 3)
-}</code></pre>
+-- Handled, it is a pure value: the proof is refl.
+theorem counter_three : run_state 0 counter = (3, 3) :=
+  fun _ =&gt; (3, 3)</code></pre>
   </figure>
 </section>
 
 <section id="why" class="band">
   <h2>Why a new language</h2>
-  <p class="section-lede">No existing language combines cubical higher inductive types, dependent types, row-typed algebraic effects and Rust-shaped syntax. Proof assistants have the theory but little room for effects, and effect languages have handlers but cannot prove things about them. Qbiq puts both in one minimal core.</p>
+  <p class="section-lede">No existing language combines cubical higher inductive types, dependent types, row-typed algebraic effects and a homoiconic, extensible syntax. Proof assistants have the theory but little room for effects, and effect languages have handlers but cannot prove things about them. Qbiq puts both in one minimal core.</p>
 
   <div class="grid four">
     <article class="card">
@@ -64,15 +62,15 @@ theorem counter_three()
     </article>
     <article class="card">
       <h3>Effectful programs</h3>
-      <p>Strict evaluation and Rust-shaped syntax. Effects are typed by rows and handled by deep, multi-shot handlers.</p>
+      <p>Strict evaluation, effects typed by rows as <code>Eff {State Nat | e} A</code>, and deep, multi-shot handlers.</p>
     </article>
     <article class="card">
       <h3>Univalence that runs</h3>
-      <p>Univalence and HITs compute at run time too: <code>transport(ua(e), x)</code> evaluates to <code>e.fun(x)</code>.</p>
+      <p>Univalence and HITs compute at run time too: <code>transport (ua e) x</code> evaluates to <code>e.to_fun x</code>.</p>
     </article>
     <article class="card">
-      <h3>Proofs in the same language</h3>
-      <p>Write proofs as terms, leave <code>?holes</code>, or use Lean-style tactics, which are themselves Qbiq programs.</p>
+      <h3>Code is data</h3>
+      <p>Every parse is a <code>Syntax</code> tree. Sugar, tactics, editors and AI agents all work on the same trees, and you can extend the grammar.</p>
     </article>
   </div>
 
@@ -90,7 +88,8 @@ theorem counter_three()
       <tr><td>Elaboration, metas, pattern unification</td><td>elaboration-zoo and smalltt (Kovács)</td></tr>
       <tr><td>Without-K unification</td><td>Cockx–Devriese</td></tr>
       <tr><td>Instance arguments</td><td>Agda</td></tr>
-      <tr><td>Prenex universe parameters, reflected tactics</td><td>Lean 4</td></tr>
+      <tr><td>Surface syntax, <code>Syntax</code> trees, hygienic macros, metaprogramming tiers, reflected tactics</td><td>Lean 4 (Ullrich and de Moura, <em>Beyond Notations</em>)</td></tr>
+      <tr><td>Pair and dependent-pair notation</td><td>Idris</td></tr>
     </tbody>
   </table>
   </div>
@@ -98,31 +97,30 @@ theorem counter_three()
 
 <section id="how">
   <h2>How it works</h2>
-  <p class="section-lede">Five ideas carry the design. Each example below comes from the spec's canonical theorems, the tests every milestone has to pass.</p>
+  <p class="section-lede">Six ideas carry the design. Each example below comes from the spec's canonical theorems, the tests every milestone has to pass.</p>
 
   <div class="feature">
     <div class="feature-text">
       <p class="kicker">1 · Effects as data</p>
       <h3>A computation is a value you can fold</h3>
-      <p><code>fn(x: A) -&gt; B / ε</code> is sugar for a function returning <code>Comp ε B</code>, a free-monad tree of <code>Ret</code> and <code>Op</code> nodes over the row <code>ε</code>. If a function has no row, it is pure and total.</p>
+      <p><code>Eff {ε} A</code> is a free-monad tree of <code>ret</code> and <code>op</code> nodes over the row <code>ε</code>, and <code>Eff {} A</code> reduces to plain <code>A</code>. If a type has no <code>Eff</code>, it is pure and total.</p>
       <p>Handlers are folds over that tree. They are deep, and <code>resume</code> is a first-class, multi-shot value, so one handler can explore every branch of a nondeterministic program.</p>
     </div>
     <figure class="code-card">
       <figcaption><span>flip.qb</span><span class="tag">T8</span></figcaption>
-<pre><code class="qb">effect Flip { fn flip() -&gt; Bool; }
+<pre><code class="qb">effect Flip where
+  flip : Unit -&gt; Bool
 
-fn all_results&lt;A: Type&gt;(body: fn() -&gt; A / {Flip}) -&gt; List&lt;A&gt; {
-    handle body() {
-        Flip::flip() =&gt; append(resume(True), resume(False)),
-        return v =&gt; [v],
-    }
-}
+def all_results {A : Type} (body : Unit -&gt; Eff {Flip} A) : List A :=
+  handle body () with
+  | Flip.flip () =&gt; append (resume true) (resume false)
+  | return v     =&gt; cons v nil
 
-fn two() -&gt; (Bool, Bool) / {Flip} {
-    (Flip::flip(), Flip::flip())
-}</code></pre>
-<pre class="out"><span class="prompt">$</span> qb norm flip.qb 'all_results(two)'
-[(True, True), (True, False), (False, True), (False, False)]</pre>
+def two () : Eff {Flip} (Bool, Bool) :=
+  (Flip.flip (), Flip.flip ())</code></pre>
+<pre class="out"><span class="prompt">$</span> qb norm flip.qb 'all_results two'
+cons (true, true) (cons (true, false)
+  (cons (false, true) (cons (false, false) nil)))</pre>
     </figure>
   </div>
 
@@ -130,17 +128,18 @@ fn two() -&gt; (Bool, Bool) / {Flip} {
     <div class="feature-text">
       <p class="kicker">2 · Two levels</p>
       <h3>Effects stay out of proofs</h3>
-      <p>Types live in one of two levels. The inner level <code>Type&lt;u&gt;</code> has paths and Kan operations. The outer level <code>Outer&lt;u&gt;</code> holds the interval, partial elements and computations that use a primitive effect such as <code>IO</code>.</p>
-      <p>A dependent type theory can't have unrestricted substitution, dependent elimination and observable effects all at once (the <em>fire triangle</em>). Qbiq gives up dependency on effectful terms: after <code>let x = c;</code> with a non-empty row, the result type may not mention <code>x</code>.</p>
+      <p>Types live in one of two levels. The inner level <code>Type u</code> has paths and Kan operations. The outer level <code>Outer u</code> holds the interval, partial elements and computations that use a primitive effect such as <code>IO</code>.</p>
+      <p>A dependent type theory can't have unrestricted substitution, dependent elimination and observable effects all at once (the <em>fire triangle</em>). Qbiq gives up dependency on effectful terms: after <code>let x := c</code> with a non-empty row, the result type may not mention <code>x</code>. A row parameter written <code>{e : TypeRow}</code> admits only user effects, so theorems can quantify over effectful code and stay fibrant.</p>
     </div>
     <figure class="code-card">
       <figcaption><span>hello.qb</span><span class="tag">T9</span></figcaption>
-<pre><code class="qb">fn hello() -&gt; () / {IO} { IO::print("hi") }
+<pre><code class="qb">def hello () : Eff {IO} Unit := IO.print "hi"
 
-theorem t() -&gt; hello == hello { |_i| hello }</code></pre>
+theorem t : hello = hello := fun _ =&gt; hello</code></pre>
 <pre class="out err"><span class="prompt">$</span> qb check hello.qb
-error: `fn() -&gt; () / {IO}` is an outer type and cannot appear
-       in a path; effects with a model (user effects) are fibrant</pre>
+error: `Unit -&gt; Eff {IO} Unit` is an outer type and cannot
+       appear in a path; effects with a model (user effects)
+       are fibrant</pre>
     </figure>
   </div>
 
@@ -148,64 +147,85 @@ error: `fn() -&gt; () / {IO}` is an outer type and cannot appear
     <div class="feature-text">
       <p class="kicker">3 · Cubical layer</p>
       <h3>Paths, univalence and HITs that compute</h3>
-      <p>Qbiq implements CCHM cubical type theory as Cubical Agda does: a De Morgan interval, <code>PathP</code>, <code>transp</code> and <code>hcomp</code>, Glue types, and higher inductive types whose constructors take interval arguments with boundaries.</p>
-      <p><code>a == b</code> always means a path. Transporting along <code>ua</code> runs the equivalence, so a proof that <code>Nat</code> and binary numbers are equivalent turns into a conversion function.</p>
+      <p>Qbiq implements CCHM cubical type theory as Cubical Agda does: a De Morgan interval with <code>/\</code>, <code>\/</code> and <code>~</code>, <code>PathP</code>, <code>transp</code> and <code>hcomp</code>, Glue types, and higher inductive types whose constructors take interval arguments with boundaries.</p>
+      <p><code>a = b</code> is a path. Transporting along <code>ua</code> runs the equivalence, so a proof that <code>Nat</code> and binary numbers are equivalent turns into a conversion function.</p>
     </div>
     <figure class="code-card">
       <figcaption><span>cubical.qb</span><span class="tag">T2 · T4 · T5</span></figcaption>
-<pre><code class="qb">enum Circle { Base, Loop(i: I) { ~i =&gt; Base, i =&gt; Base } }
+<pre><code class="qb">inductive Circle where
+  | base
+  | loop (i : I) [~i =&gt; base, i =&gt; base]
 
-fn sym&lt;A: Type, a: A, b: A&gt;(p: a == b) -&gt; b == a { |i| p(~i) }
+def sym {A : Type} {a b : A} (p : a = b) : b = a :=
+  fun i =&gt; p (~i)
 
-theorem funext&lt;A: Type, B: Type, f: fn(A) -&gt; B, g: fn(A) -&gt; B&gt;
-    (h: fn(x: A) -&gt; f(x) == g(x)) -&gt; f == g {
-    |i| |x| h(x)(i)
-}</code></pre>
-<pre class="out"><span class="prompt">$</span> qb norm cubical.qb 'transport(ua(nat_to_bin), 5)'
-B1(B0(B1(BZero)))
-<span class="prompt">$</span> qb norm cubical.qb 'winding(trans(loop_path, loop_path))'
-Pos(2)</pre>
+theorem funext {A B : Type} {f g : A -&gt; B}
+    (h : (x : A) -&gt; f x = g x) : f = g :=
+  fun i =&gt; fun x =&gt; h x i</code></pre>
+<pre class="out"><span class="prompt">$</span> qb norm cubical.qb 'transport (ua nat_to_bin) 5'
+b1 (b0 (b1 bzero))
+<span class="prompt">$</span> qb norm cubical.qb 'winding (trans loop_path loop_path)'
+pos 2</pre>
     </figure>
   </div>
 
   <div class="feature">
     <div class="feature-text">
-      <p class="kicker">4 · Proofs and tactics</p>
+      <p class="kicker">4 · Code is data</p>
+      <h3>A tiny grammar that grows with macros</h3>
+      <p>The built-in grammar holds only what the core needs. <code>if</code>, <code>&amp;&amp;</code>, comparisons, <code>structure</code>, list literals, <code>?</code> and <code>for</code> are all <code>std</code> macros, written in Qbiq. The kernel never sees them.</p>
+      <p>Every parse is a lossless <code>Syntax</code> tree that keeps comments and spacing. <code>syntax</code> extends a grammar category and <code>macro_rules</code> rewrites trees under hygiene. Metaprograms run in two effect tiers: <code>Macro</code> sees only syntax, and <code>Elab</code> sees types and metas. <code>qb expand</code> shows what the kernel will get.</p>
+    </div>
+    <figure class="code-card">
+      <figcaption><span>std/if.qb</span></figcaption>
+<pre><code class="qb">syntax "if " term " then " term " else " term : term
+macro_rules
+  | `(if $c then $a else $b) =&gt;
+      `(match $c with | true =&gt; $a | false =&gt; $b)
+
+def max (a b : Nat) : Nat := if lt a b then b else a</code></pre>
+<pre class="out"><span class="prompt">$</span> qb expand max.qb max
+def max (a b : Nat) : Nat :=
+  match lt a b with | true =&gt; b | false =&gt; a</pre>
+    </figure>
+  </div>
+
+  <div class="feature">
+    <div class="feature-text">
+      <p class="kicker">5 · Proofs and tactics</p>
       <h3>Tactics are an effect</h3>
-      <p>A proof is an ordinary pure, total function, and <code>theorem</code> declares one. A <code>by { … }</code> block is a computation with row <code>{Tactic, Div}</code> that the elaborator handles. Failure is the <code>Exn</code> effect, backtracking is multi-shot <code>resume</code> and repetition is recursion.</p>
-      <p>Tactics see a full reflection of the core as locally nameless terms. A named hole reports its goal and local context.</p>
+      <p>A proof is an ordinary pure, total function, and <code>theorem</code> declares one. <code>by</code> opens a block of tactic syntax. Each step expands to a computation with row <code>{Tactic, Div, Exn TacticError}</code> that the elaborator handles. Failure is <code>Exn</code>, backtracking is multi-shot <code>resume</code> and repetition is recursion.</p>
+      <p>Tactics see the core as locally nameless terms and build syntax with quotations and <code>$x</code> splices. A named hole reports its goal and local context.</p>
     </div>
     <figure class="code-card">
       <figcaption><span>nat.qb</span><span class="tag">T11</span></figcaption>
-<pre><code class="qb">theorem plus_zero(n: Nat) -&gt; n + 0 == n {
-    by {
-        induction(n);
-        refl();
-        intro(k); intro(ih); exact(|i| Succ($ih(i)));
-    }
-}
+<pre><code class="qb">theorem plus_zero (n : Nat) : n + 0 = n := by
+  induction n
+  refl
+  intro k ih
+  exact fun i =&gt; succ (ih i)
 
-theorem t(n: Nat, p: n == 0) -&gt; 0 == n { ?sym }</code></pre>
+theorem t (n : Nat) (p : n = 0) : 0 = n := ?sym</code></pre>
 <pre class="out"><span class="prompt">$</span> qb check nat.qb
-?sym : 0 == n
+?sym : 0 = n
   n : Nat
-  p : n == 0</pre>
+  p : n = 0</pre>
     </figure>
   </div>
 
   <div class="feature kernel">
     <div class="feature-text">
-      <p class="kicker">5 · Small trusted kernel</p>
+      <p class="kicker">6 · Small trusted kernel</p>
       <h3>Only two things are trusted</h3>
-      <p>The kernel is an NbE evaluator plus a conversion checker. Elaboration, instance search and tactics all produce core terms, and the kernel re-checks every one of them, whatever produced it.</p>
-      <p>Every possible divergence goes through a <code>later</code> step of the <code>Div</code> effect, so the evaluator itself can't loop. The same evaluator runs programs, and only the runtime's driver loop can run forever.</p>
+      <p>The kernel is an NbE evaluator plus a conversion checker. Macros, elaboration, instance search and tactics all produce core terms, and the kernel re-checks every one of them, whatever produced it.</p>
+      <p>Every possible divergence goes through a <code>later</code> step of the <code>Div</code> effect, so weak-head evaluation can't loop, and conversion stops at delay steps. The same evaluator runs programs, and only the runtime's driver loop can run forever.</p>
     </div>
-    <div class="pipeline" role="img" aria-label="Pipeline: a .qb file goes through qb-syntax, then qb-elab, then the trusted kernel, then the qb-rt driver loop">
-      <div class="stage"><b>.qb source</b><span>Rust-shaped surface</span></div>
+    <div class="pipeline" role="img" aria-label="Pipeline: a .qb file goes through qb-syntax, then macro expansion and qb-elab, then the trusted kernel, then the qb-rt driver loop">
+      <div class="stage"><b>.qb source</b><span>Lean-shaped · ASCII · homoiconic</span></div>
       <div class="arrow">→</div>
-      <div class="stage"><b>qb-syntax</b><span>parse · teaching errors</span></div>
+      <div class="stage"><b>qb-syntax</b><span>extensible parser · lossless <code>Syntax</code> · teaching errors</span></div>
       <div class="arrow">→</div>
-      <div class="stage"><b>qb-elab</b><span>bidirectional checking · metas · effects to ANF · instances · tactics</span></div>
+      <div class="stage"><b>qb-elab</b><span><code>Macro</code> expansion · checking · metas · effects to ANF · instances · <code>Elab</code> and tactics</span></div>
       <div class="arrow">→</div>
       <div class="stage trusted"><b>kernel</b><span>total NbE evaluator · conversion · re-checks every term</span><i>trusted</i></div>
       <div class="arrow">→</div>
@@ -216,59 +236,66 @@ theorem t(n: Nat, p: n == 0) -&gt; 0 == n { ?sym }</code></pre>
 
 <section id="minimal" class="band">
   <h2>Minimal by design</h2>
-  <p class="section-lede">In a cubical language every new type former needs its own <code>transp</code> and <code>hcomp</code> rules, ported and tested. So a feature stays only if nothing in the rest of the language can reasonably replace it. Control flow is recursion and <code>match</code>, and every concept has one spelling.</p>
+  <p class="section-lede">In a cubical language every new type former needs its own <code>transp</code> and <code>hcomp</code> rules, ported and tested. So the core keeps a feature only if nothing else can reasonably replace it. After macro expansion, control flow is recursion and <code>match</code>, and every concept has one spelling, both in the built-in grammar and in <code>std</code>.</p>
 
   <div class="split">
     <div class="table-wrap">
     <table class="kept-cut">
-      <thead><tr><th>Kept</th><th>Cut, with the idiom to use instead</th></tr></thead>
+      <thead><tr><th>Built-in</th><th><code>std</code> sugar (macros)</th><th>Cut, with its idiom</th></tr></thead>
       <tbody>
-        <tr><td><code>match</code></td><td><code>if</code> / <code>else</code> → branching without if</td></tr>
-        <tr><td>recursion</td><td><code>while</code>, <code>loop</code>, <code>for</code> → loops as recursion</td></tr>
-        <tr><td><code>let</code> and shadowing</td><td><code>let mut</code>, <code>+=</code> → accumulators</td></tr>
-        <tr><td><code>State&lt;S&gt;</code> effect</td><td><code>Ref</code>, heap → state instead of references</td></tr>
-        <tr><td><code>Exn&lt;E&gt;</code> effect</td><td><code>?</code> → explicit error propagation</td></tr>
-        <tr><td>single-constructor <code>enum</code></td><td><code>struct</code> → records as enums</td></tr>
-        <tr><td><code>#[instance]</code> arguments</td><td><code>trait</code>, <code>impl</code> → instances instead of traits</td></tr>
-        <tr><td><code>Nat</code>, <code>Int</code>, <code>String</code></td><td><code>u64</code>, <code>f64</code>, <code>Char</code> → numbers without machine integers</td></tr>
-        <tr><td><code>/ {Div}</code></td><td><code>#[partial]</code> → termination without Div</td></tr>
+        <tr><td><code>match … with</code></td><td><code>if c then a else b</code></td><td><code>while</code>, <code>loop</code> → loops as recursion</td></tr>
+        <tr><td><code>let x := e</code></td><td><code>for x in xs do …</code></td><td><code>mut</code>, assignment → accumulators</td></tr>
+        <tr><td><code>State S</code>, <code>Exn E</code> effects</td><td><code>e?</code></td><td><code>Ref</code>, heap → state instead of references</td></tr>
+        <tr><td>one-constructor <code>inductive</code></td><td><code>structure</code>, <code>{ s with f := v }</code></td><td>Rust <code>struct</code>, <code>impl</code>, <code>trait</code></td></tr>
+        <tr><td><code>instance</code>, <code>[Add A]</code></td><td><code>==</code>, <code>&lt;</code>, <code>&amp;&amp;</code>, <code>-</code>, <code>/</code></td><td><code>u64</code>, <code>f64</code>, <code>Char</code> → <code>Nat</code>, <code>Int</code>, <code>String</code></td></tr>
+        <tr><td><code>=</code> (path), <code>+</code>, <code>*</code></td><td>list literals <code>[a, b]</code></td><td><code>lazy</code>, <code>force</code>, codata → closures</td></tr>
+        <tr><td><code>Eff {Div} A</code></td><td>tactic syntax</td><td>Unicode spellings → ASCII</td></tr>
       </tbody>
     </table>
     </div>
     <div>
       <h3 class="sub">Every cut feature has a teaching error</h3>
-      <p>The lexer still recognises each removed keyword, but only so it can reject it and name the idiom to use instead. Your Rust or OCaml habits lead you to the replacement rather than to a bare parse error.</p>
+      <p>The parser answers Rust and Unicode spellings, and <code>std</code> macros answer the kernel cuts. Each error names the replacement and its idiom, and checking carries on.</p>
       <figure class="code-card">
 <pre class="out err"><span class="prompt">$</span> qb check f.qb
-fn f(b: Bool) -&gt; Nat { if b { 1 } else { 0 } }
-                       ^^
-Qbiq has no `if`. Use `match b { True =&gt; 1, False =&gt; 0 }`.
-idiom: Branching without if</pre>
+fn id&lt;A: Type&gt;(x: A) -&gt; A { x }
+^^
+Qbiq is Lean-shaped. Write
+`def id {A : Type} (x : A) : A := x`.
+
+def f (b : Bool) : Nat := while b do 0
+                          ^^^^^
+Qbiq has no loops. Write a recursive `def`;
+add `Eff {Div}` if it may not terminate.
+idiom: Loops as recursion</pre>
       </figure>
-      <h3 class="sub">Three commands</h3>
+      <h3 class="sub">Five commands</h3>
       <ul class="cmds">
         <li><code>qb check file.qb</code> checks types, reports diagnostics and goals</li>
         <li><code>qb run file.qb</code> checks the file, then runs its <code>main</code></li>
         <li><code>qb norm file.qb expr</code> prints the normal form of an expression</li>
+        <li><code>qb expand file.qb</code> runs only macro expansion, with no type checking</li>
+        <li><code>qb server</code> speaks LSP plus Qbiq requests for syntax trees, goals and terms, for editors, tools and AI agents</li>
       </ul>
-      <p class="fine">Exit status 0 means success, 1 means errors and 2 means only unsolved holes remain. There is no REPL in v1.</p>
+      <p class="fine">Exit status 0 means success, 1 means errors and 2 means only unsolved holes remain. There is no REPL; the server replaces it.</p>
     </div>
   </div>
 </section>
 
 <section id="roadmap">
   <h2>Roadmap</h2>
-  <p class="section-lede">Qbiq is built effects first. Each milestone is done only when its gate scenarios pass. Until M4 nothing runs, and golden tests compare <code>qb norm</code> output.</p>
+  <p class="section-lede">Qbiq is built effects first. Each milestone is done only when its gate scenarios pass. Until M4 nothing runs, and golden tests compare <code>qb norm</code> output. Until M4b there are no macros.</p>
   <ol class="timeline">
-    <li><b>M1 Syntax</b><span>Lexer, parser, pretty-printer, teaching errors for every cut keyword.</span></li>
-    <li><b>M2 Core</b><span>NbE evaluation, conversion, <code>Type</code> and <code>Outer</code>, enums, strict positivity.</span></li>
+    <li><b>M1 Syntax</b><span>Extensible layout-sensitive parser, lossless <code>Syntax</code> trees, printer, teaching errors.</span></li>
+    <li><b>M2 Core</b><span>NbE evaluation, conversion, <code>Type</code> and <code>Outer</code>, inductive types, strict positivity.</span></li>
     <li><b>M3 Elaboration</b><span>Bidirectional checking, implicits, without-K matching, coverage, termination. Gate: T1.</span></li>
-    <li class="hl"><b>M4 Effects</b><span>Rows, <code>Comp</code>, deep multi-shot handlers, the runtime. Hello world runs. Gates: T7a, T8.</span></li>
+    <li class="hl"><b>M4 Effects</b><span>Rows, <code>Eff</code>, deep multi-shot handlers, the runtime. Hello world runs. Gates: T7a, T8.</span></li>
+    <li><b>M4b Macros</b><span><code>syntax</code>, <code>macro_rules</code>, hygiene, the <code>std</code> sugar library, <code>qb expand</code>.</span></li>
     <li><b>M5 Paths and Kan</b><span>Interval, <code>PathP</code>, <code>transp</code> and <code>hcomp</code>. Gates: T2, T3, T7b, T9.</span></li>
     <li><b>M6 Univalence</b><span>Glue, <code>ua</code>, <code>ua_beta</code>. Gate: T4.</span></li>
     <li><b>M7 HITs</b><span>Boundaries, formal <code>hcomp</code>, termination through paths. Gates: T5, T6.</span></li>
     <li><b>M8 Instances</b><span>Agda-style instance arguments, elaborator only. Gate: T10.</span></li>
-    <li><b>M9 Tactics</b><span>The <code>Tactic</code> effect, reflection, splicing, fuel. Gate: T11.</span></li>
+    <li><b>M9 Elab, tactics, server</b><span>The <code>Elab</code> tier, the <code>Tactic</code> effect, reflection, <code>qb server</code>. Gate: T11.</span></li>
     <li><b>M10 Benchmarks</b><span>Baselines for the free-monad runtime and unary <code>Nat</code>.</span></li>
     <li class="later"><b>v1.1</b><span>User-declared indexed families with formal <code>transpX</code>.</span></li>
     <li class="later"><b>v2</b><span>Native backend, bigint numbers, <code>Heap</code>, codata, effect laws as HIT quotients.</span></li>
@@ -279,7 +306,7 @@ idiom: Branching without if</pre>
 
 <footer>
   <img src="logo.svg" alt="" width="40" height="40">
-  <p>Qbiq · spec v0.2 · <a href="https://github.com/Volland/qbiq">github.com/Volland/qbiq</a> · <a href="https://github.com/Volland/qbiq/tree/main/docs/adr">ADRs</a> · <a href="https://github.com/Volland/qbiq/tree/main/openspec/specs">OpenSpec capabilities</a></p>
+  <p>Qbiq · spec v0.3 · <a href="https://github.com/Volland/qbiq">github.com/Volland/qbiq</a> · <a href="https://github.com/Volland/qbiq/tree/main/docs/adr">ADRs</a> · <a href="https://github.com/Volland/qbiq/tree/main/openspec/specs">OpenSpec capabilities</a></p>
 </footer>
 
 <script src="qb.js"></script>

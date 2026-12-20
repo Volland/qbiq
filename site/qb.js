@@ -1,11 +1,15 @@
 // Minimal syntax highlighter for Qbiq code blocks (<code class="qb">). No dependencies.
 (function () {
-  var KEYWORDS = ["fn", "enum", "effect", "use", "let", "match", "handle", "return", "resume",
-    "theorem", "by", "Type", "Outer", "Row", "I"];
+  // Built-in grammar keywords (spec v0.3) plus the std syntax used on the page.
+  var KEYWORDS = ["def", "theorem", "inductive", "effect", "instance", "import", "open", "where",
+    "with", "fun", "match", "handle", "return", "resume", "let", "by", "Type", "Outer", "Eff",
+    "Row", "TypeRow", "Level", "I", "syntax", "macro", "macro_rules", "elab_rules",
+    "structure", "if", "then", "else", "for", "in", "do"];
   var rules = [
-    ["com", /\/\/[^\n]*/y],
+    ["com", /--[^\n]*/y],
+    ["com", /\/-[\s\S]*?-\//y],
     ["str", /"(?:[^"\\]|\\.)*"/y],
-    ["hole", /\?[a-z_][A-Za-z0-9_]*/y],
+    ["hole", /[?$][a-z_][A-Za-z0-9_']*/y],
     ["kw", new RegExp("\\b(?:" + KEYWORDS.join("|") + ")\\b", "y")],
     ["num", /\b\d+\b/y],
     ["ty", /\b[A-Z][A-Za-z0-9_]*\b/y],

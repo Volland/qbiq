@@ -1,6 +1,6 @@
 ---
 type: Change
-specs: ["adr:0021", "adr:0027", "adr:0028", "adr:0029", "adr:0030", "adr:0031"]
+specs: ["adr:0021", "adr:0027", "adr:0028", "adr:0029", "adr:0030", "adr:0031", "adr:0032"]
 ---
 # Milestones
 
@@ -86,10 +86,13 @@ The `Row` sort, the `Eff` family, effect declarations, deep multi-shot handlers,
 - delivers:: [[openspec:runtime#Primitive operations]]
 - delivers:: [[openspec:runtime#Main entry point]]
 - delivers:: [[openspec:runtime#Divergence only in the driver]]
+- delivers:: [[openspec:runtime#Memory reclamation]] {note: "ADR 0032"}
 - delivers:: [[openspec:cli#Re-sugared diagnostics]]
 - delivers:: [[openspec:effects#Deep handlers#Run state normalises]] {gate: "yes", note: "canonical theorem T7a"}
 - delivers:: [[openspec:effects#Multi-shot resume#Two flips give four results]] {gate: "yes", note: "canonical theorem T8"}
 - delivers:: [[openspec:runtime#Driver loop#Hello world runs]] {gate: "yes"}
+- delivers:: [[openspec:runtime#Memory reclamation#Unbounded loop runs in bounded memory]] {gate: "yes"}
+- delivers:: [[openspec:runtime#Memory reclamation#Deep values are freed without stack overflow]] {gate: "yes"}
 
 ## M4b Macros and std sugar
 
@@ -179,6 +182,8 @@ The `Elab` tier with `elab_rules`, the `Tactic` effect on top of it, reflected `
 ## M10 Benchmarks
 
 Baseline numbers for the free-monad runtime, unary `Nat` and NbE-as-interpreter, so the v2 backend work has a reference. No pass or fail gate.
+
+Each benchmark records peak memory as well as time, for both `qb check` and `qb run`. Those numbers decide whether a second allocation strategy inside the runtime, such as an arena per checked definition, is worth building ([[adr:0032]]).
 
 - follows:: [[milestones#M9 Elab tier, tactics and server]] {strength: soft}
 

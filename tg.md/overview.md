@@ -1,7 +1,7 @@
 ---
 type: Concept
 openspec: [surface-syntax, macros, core-calculus, elaboration, effects, cubical, runtime, tactics, cli]
-specs: ["adr:0002", "adr:0003", "adr:0004", "adr:0005", "adr:0006", "adr:0007", "adr:0008", "adr:0010", "adr:0011", "adr:0012", "adr:0013", "adr:0014", "adr:0015", "adr:0016", "adr:0017", "adr:0018", "adr:0019", "adr:0020", "adr:0021", "adr:0022", "adr:0023", "adr:0024", "adr:0025", "adr:0026", "adr:0027", "adr:0028", "adr:0029", "adr:0030", "adr:0031"]
+specs: ["adr:0002", "adr:0003", "adr:0004", "adr:0005", "adr:0006", "adr:0007", "adr:0008", "adr:0010", "adr:0011", "adr:0012", "adr:0013", "adr:0014", "adr:0015", "adr:0016", "adr:0017", "adr:0018", "adr:0019", "adr:0020", "adr:0021", "adr:0022", "adr:0023", "adr:0024", "adr:0025", "adr:0026", "adr:0027", "adr:0028", "adr:0029", "adr:0030", "adr:0031", "adr:0032"]
 ---
 # Qbiq Language Overview
 
@@ -218,6 +218,8 @@ v1 runs programs on the same NbE evaluator that checks them, plus `qb-rt`: a dri
 
 `def main () : Eff {IO, Div} Unit` (or any sub-row). Because every divergence goes through a `later` step, weak-head evaluation is total, and only the driver loop can run forever. Conversion and `qb norm` never unfold a top-level definition inside a `later` continuation, so a `Div` computation's infinite normal form is never computed ([[adr:0024]]). `String` is an exact view of `List Nat` through `to_codes` and `from_codes`, so text can be parsed and printed in `std` ([[adr:0026]]). `Nat` is unary in v1; [[milestones#M10 Benchmarks]] measures the cost before the v2 backend.
 
+Memory belongs to the runtime, not the language: no surface form, effect or kernel rule mentions it. v1 shares acyclic values by reference counting and the driver frees each node as it steps, so a loop with bounded live data runs in bounded memory. The v2 backend adds in-place reuse of uniquely held values, so `State` updates run in place without `Ref` ([[adr:0032]]).
+
 - defines:: [[concepts#Delay step]]
 - defines:: [[concepts#Primitive effect]]
 - defines:: [[openspec:runtime#Driver loop]]
@@ -225,6 +227,7 @@ v1 runs programs on the same NbE evaluator that checks them, plus `qb-rt`: a dri
 - cites:: [[adr:0017]] {intent: documents}
 - cites:: [[adr:0024]] {intent: documents}
 - cites:: [[adr:0026]] {intent: documents}
+- cites:: [[adr:0032]] {intent: documents}
 
 ## Soundness position
 

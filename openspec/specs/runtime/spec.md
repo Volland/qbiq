@@ -1,7 +1,7 @@
 # runtime Specification
 
 ## Purpose
-The `qb-rt` runtime driver that runs Qbiq programs: a loop over a computation tree produced by the core evaluator, which performs the only three primitive operations (`IO.print`, `IO.read_line`, `Div.later`) and continues. User effects are already eliminated by handlers in the evaluator, so the driver is small and the only place where a program can diverge. It is delivered in milestone M4 and benchmarked in M10. It realizes ADR 0008 (`Div` as a delay operation; the evaluator is total) and ADR 0017 (no `Heap` and no `Ref`), and shares one evaluator with the checker so that runtime transport is correct by construction. Its examples use the Lean-shaped ASCII syntax of ADR 0027, built-in forms only.
+The `qb-rt` runtime driver that runs Qbiq programs: a loop over a computation tree produced by the core evaluator, which performs the only three primitive operations (`IO.print`, `IO.read_line`, `Div.later`) and continues. User effects are already eliminated by handlers in the evaluator, so the driver is small and the only place where a program can diverge. It is delivered in milestone M4 and benchmarked in M10. It realizes ADR 0008 (`Div` as a delay operation; the evaluator is total) ADR 0017 (no `Heap` and no `Ref`) and ADR 0032 (memory belongs to the runtime: reference counting, freed as the driver steps), and shares one evaluator with the checker so that runtime transport is correct by construction. Its examples use the Lean-shaped ASCII syntax of ADR 0027, built-in forms only.
 
 ## Requirements
 
@@ -54,3 +54,28 @@ Every non-structural recursive call (in a function with `Div` in its row) SHALL 
 - **WHEN** `qb run` is executed
 - **THEN** it prints `111`
 - **AND** `qb check` of the same file terminates, with each recursive call visible as a `later` node in `qb norm` output
+
+### Requirement: Memory reclamation
+No surface form, effect or kernel rule SHALL mention memory, and running out of memory SHALL be reported as resource exhaustion, never as a value or an effect. `qb-core` SHALL allocate values through one internal interface, implemented in v1 by reference counting, and SHALL free a value when its last reference is dropped. Values SHALL be acyclic. Dropping a value SHALL be iterative, so its depth never overflows the native stack. The driver SHALL keep no reference to a node after it has stepped past it, so a program whose live data is bounded SHALL run in bounded memory however many steps it takes.
+
+#### Scenario: Unbounded loop runs in bounded memory
+- **GIVEN** `echo.qb`:
+  ```qb
+  def echo () : Eff {IO, Div} Unit :=
+    let s := IO.read_line ()
+    match string_eq s "" with
+    | true => ()
+    | false =>
+      IO.print (concat s "\n")
+      echo ()
+
+  def main () : Eff {IO, Div} Unit := echo ()
+  ```
+- **WHEN** `qb run echo.qb` is executed on 1,000,000 lines of `abc` followed by end of input, with its resident memory capped at 64 MiB
+- **THEN** it prints the 1,000,000 lines and exits with status 0
+- **AND** the same run on 10,000 lines reaches a peak resident memory within 10% of the 1,000,000-line run
+
+#### Scenario: Deep values are freed without stack overflow
+- **GIVEN** `def main () : Eff {IO} Unit := IO.print (show 1000000)`, whose literal is a unary `Nat` of 1,000,000 `succ` nodes
+- **WHEN** `qb run` is executed with the default native stack size
+- **THEN** it prints `1000000` and exits with status 0, having freed the value without overflowing the stack

@@ -1,0 +1,100 @@
+# core-calculus Specification
+
+## Purpose
+The core calculus that `qb-core` checks and evaluates: universes, Π and Σ, parameterised inductive types, the builtin data, conversion by normalisation by evaluation, and the invariants that keep the logic consistent. All checking happens on the core; the surface is elaborated into it. It is delivered in milestone M2 and extended by later milestones. It realizes ADR 0005 and ADR 0011 (two-level universes `Type<u>` and `Outer<u>`), ADR 0008 (the total evaluator), ADR 0015 (prenex levels), ADR 0016 (minimal builtin data) and the staging of ADR 0006.
+
+## Requirements
+
+### Requirement: Two-level universes
+The core SHALL have two universe hierarchies: fibrant `Type<u>`, whose types are Kan, and non-Kan `Outer<u>`, the outer level of two-level type theory. `Type<u> ⊆ Outer<u>` by implicit coercion, `Type<u> : Type<u+1>` and `Outer<u> : Outer<u+1>`. There SHALL be no `Outer : Outer` and no `Type : Type`. `Path`, `PathP`, `transp`, `hcomp` and `Glue` SHALL only be formed over fibrant types.
+
+#### Scenario: Fibrant type used as outer
+- **GIVEN** `fn f(x: Nat) -> Outer<0> { Nat }`
+- **WHEN** it is checked
+- **THEN** it is accepted, because `Nat : Type<0> ⊆ Outer<0>`
+
+#### Scenario: Outer does not contain itself
+- **GIVEN** a definition whose type requires `Outer<0> : Outer<0>` (the first step of Girard's paradox)
+- **WHEN** `qb check` runs
+- **THEN** it reports a universe level error: `Outer<0> : Outer<1>`, not `Outer<0>`
+
+#### Scenario: Outer holds the pre-types
+- **WHEN** the sorts of `I`, `Partial φ A`, `Sub A φ u`, `fn(i: I) -> Nat` and `fn() -> () / {IO}` are computed
+- **THEN** each is an `Outer` universe and none is a `Type` universe
+
+#### Scenario: Function sort follows its parts
+- **WHEN** the sort of `fn(x: A) -> B` is computed for `A : Type<0>` and `B : Type<1>`
+- **THEN** it is `Type<1>`
+- **AND** with `A = I` it is `Outer<1>`; the same rule holds for Σ
+
+### Requirement: Prenex universe levels
+Universe levels SHALL be prenex schema parameters of a definition, written in the same `<…>` list as implicits (`<u: Level, A: Type<u>>`). The core SHALL have no `Level` type, no Π over levels and no `Typeω`. Each use of a level-polymorphic definition SHALL instantiate its levels; level constraints (`max`, `+1`) SHALL be solved by a dedicated level solver. There SHALL be no cumulativity: `Type<0>` is not a subtype of `Type<1>`; lifting is explicit with `Lift<A>`.
+
+#### Scenario: Univalence used at two levels
+- **GIVEN** `ua<u: Level, A: Type<u>, B: Type<u>>(e: Equiv<A, B>) -> A == B`
+- **WHEN** it is used once with `A, B : Type<0>` and once with `A, B : Type<1>`
+- **THEN** both uses check, each instantiating `u` separately
+
+#### Scenario: No cumulativity
+- **GIVEN** `fn f(A: Type<1>) -> Type<1> { A }`
+- **WHEN** `f(Nat)` is checked with `Nat : Type<0>`
+- **THEN** it is rejected with a level mismatch that suggests `f(Lift<Nat>)`
+
+### Requirement: Strict positivity
+Every inductive type, fibrant or outer, and every effect signature SHALL pass a strict positivity check: the type being defined SHALL NOT occur to the left of an arrow in any constructor field or operation signature. No declaration is exempt.
+
+#### Scenario: Negative occurrence is rejected
+- **WHEN** `enum Bad { MkBad(fn(Bad) -> Void) }` is checked
+- **THEN** it is rejected with "`Bad` occurs negatively in the field of `MkBad`"
+
+### Requirement: Parameterised inductive types
+The core SHALL support inductive types with uniform parameters, positional or named fields, path constructors with boundaries (milestone M7) and recursive families defined by recursion on a value (for example `Vect<A>[n]` defined by matching on `n`). A single-constructor enum with named fields SHALL get one projection per field and η (`x ≡ C { a: x.a, … }`). Indexed inductive families (constructors whose result type has non-uniform indices) SHALL be rejected until milestone v1.1.
+
+#### Scenario: Named field projection
+- **GIVEN** `enum Pair<A: Type, B: Type> { Pair { fst: A, snd: B } }`
+- **WHEN** `p.fst` is checked for `p : Pair<Nat, Bool>`
+- **THEN** it has type `Nat`
+- **AND** `Pair { fst: p.fst, snd: p.snd }` is convertible with `p`
+
+#### Scenario: Indexed enum is rejected before v1.1
+- **WHEN** `enum Vect<A: Type>[n: Nat] { Nil: Vect<A>[0], Cons<m: Nat>(A, Vect<A>[m]): Vect<A>[m + 1] }` is checked
+- **THEN** it is rejected with "indexed families arrive in v1.1; define `Vect` by recursion on `n`" and the recursive definition is shown
+
+### Requirement: Builtin data
+`Nat`, `Int`, `Bool`, `List`, `Option`, `Void` and `Unit` SHALL be ordinary enums defined in `std`, with no kernel support: `enum Nat { Zero, Succ(Nat) }` and `enum Int { Pos(Nat), NegSuc(Nat) }`. A natural-number literal `n` SHALL be sugar for `n` applications of `Succ` to `Zero` and be unary in memory. There SHALL be no fixed-width integer, float or character types in v1.
+
+#### Scenario: Nat literal is a successor chain
+- **WHEN** `qb norm` normalises `3`
+- **THEN** the result is `Succ(Succ(Succ(Zero)))` and is convertible with `3`
+
+#### Scenario: Int is an inductive type
+- **WHEN** a function matches `Pos(n)` and `NegSuc(n)` on an `Int`
+- **THEN** coverage accepts the match with those two clauses only
+
+### Requirement: String primitive
+`String` SHALL be the only primitive type: opaque, fibrant (`String : Type<0>`), with no constructors to match. Its kernel operations SHALL be `concat`, `length` and `string_eq`, computing on literals and neutral otherwise. `transp` at `String` along a constant line SHALL return its argument; `hcomp` SHALL reduce only when the base and every tube are the same literal.
+
+#### Scenario: String equality decides
+- **WHEN** `qb norm` normalises `string_eq("ab", concat("a", "b"))`
+- **THEN** the result is `True`
+
+#### Scenario: String hcomp on equal literals
+- **WHEN** `hcomp("x") { i => |_j| "x" }` is normalised under a context with `i : I`
+- **THEN** the result is `"x"`
+- **AND** `hcomp(s) { i => |j| p(j) }` with `p` a path variable stays neutral
+
+### Requirement: Conversion by normalisation
+Definitional equality SHALL be decided by normalisation by evaluation (de Bruijn indices in terms, levels in values) with η for functions, Σ and named-field records, paths and `Unit`. Conversion MAY unfold any definition, fibrant or outer, except those marked `#[opaque]`.
+
+#### Scenario: Eta for functions, pairs and paths
+- **WHEN** conversion compares `f` with `|x| f(x)`, `p` with `(p.1, p.2)`, and a path `q` with `|i| q(i)`
+- **THEN** each pair is convertible
+
+### Requirement: Evaluator totality
+The core evaluator SHALL terminate on every well-typed term. Every source of non-termination SHALL be an operation node of a primitive effect (`Div::later`, `IO`), which only the `qb-rt` driver (or the elaborator's tactic driver) interprets. The type checker SHALL therefore never diverge because of user code; only an explicit driver loop can.
+
+#### Scenario: Divergent definition evaluates to a finite tree
+- **GIVEN** `fn spin(n: Nat) -> Nat / {Div} { spin(n) }`
+- **WHEN** `qb norm` evaluates `spin(0)`
+- **THEN** evaluation stops at `Op(Div::later, (), k)` with `k` an unevaluated continuation
+- **AND** `qb check` of a file that mentions `spin(0)` in a type terminates

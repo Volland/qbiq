@@ -1,4 +1,22 @@
 schema: spec-driven
+context: |
+  Qbiq is a minimal, strict, dependently typed language with cubical type theory (CCHM as in Cubical Agda:
+  interval, PathP, transp + hcomp, Glue/univalence, HITs) and row-typed algebraic effects whose computations
+  are free-monad data (Comp ε A). Files are .qb, the CLI is `qb`, the implementation is a Rust workspace:
+  qb-syntax, qb-core, qb-elab, qb-rt, qb-cli. The intent graph is tg.md/ (overview, principles, constraints,
+  concepts, idioms, milestones); decisions are ADRs 0002-0022 in docs/adr/.
+  Binding rules for every proposal, design and task:
+  - Minimal language: control flow is recursion and `match` only; one spelling per concept. A change that adds
+    surface syntax or a type former must say why no idiom over the existing language suffices (tg.md/principles.md).
+  - Every cut feature keeps a teaching error and an idiom in tg.md/idioms.md; a change that cuts something adds both.
+  - Port, do not invent: cubical Kan rules, HIT schema and without-K unification follow Cubical Agda and
+    Cockx-Devriese; any deviation needs a new ADR. One golden test per ported rule.
+  - Two levels: Type<u> (fibrant) inside Outer<u> (non-Kan); no Outer : Outer; strict positivity everywhere;
+    no K; no cumulativity; level and row polymorphism are prenex only.
+  - The NbE evaluator is total; only the qb-rt driver may diverge (Div is the delay op `later`). The kernel
+    re-checks every term produced by elaboration, instance search or tactics.
+  - Primitive effects are exactly IO (print, read_line) and Div (later) in v1.
+  - Milestones are effects-first (tg.md/milestones.md); name the milestone a change belongs to.
 rules:
   proposal:
     - "tg: Run `tg ontology` and use its type and edge names throughout. Under Impact, list the lat.md sections this change touches (find them with `tg search`), the decisions and constraints that bind the area (`tg cypher` over `motivated_by`, `constrains` and `contradicts` edges), and the requirements it adds or modifies as `[[openspec:<capability>#<Requirement>]]`."
@@ -14,6 +32,15 @@ rules:
     - "tg: Include a task to record the design's decisions and constraints in lat.md as typed sections (`type: Decision`, `type: Constraint`) with typed edge lines such as `- motivated_by:: [[constraints#<Constraint>]]` and `- constrains:: [[openspec:<capability>#<Requirement>]] {strength: must}`, using only edge names `tg ontology` lists."
     - "tg: Include a task to update the lat.md section that explains each capability and list the capability in that file's `openspec:` frontmatter."
     - "tg: End with a task to run `tg check`, `lat check`, `tg ontology check` and `tg trace <capability> --gaps` and close every gap they report."
+
+operations:
+  apply:
+    guidance:
+      - "Before coding a requirement, read the ADRs that shape it: tg cypher \"MATCH (d)-[:shapes]->(r:Requirement) WHERE r.name = '<Requirement>' RETURN d.title\"."
+      - "Golden tests live in tests/golden/ as .qb plus expected .out; name Kan-rule goldens after the Cubical Agda rule they port (transp-Pi.qb, hcomp-Glue.qb)."
+  archive:
+    guidance:
+      - "When a change completes a milestone gate, confirm every delivers {gate: yes} scenario of that milestone in tg.md/milestones.md passes."
 
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.

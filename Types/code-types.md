@@ -152,6 +152,26 @@ edgeTypes:
     properties:
       date: date
       note: text
+  delivers:
+    description: A milestone (Change) brings this requirement in, or must make this scenario pass before it is done.
+    from: Change
+    to: [Requirement, Scenario]
+    properties:
+      gate: {values: ["yes", "no"], description: "yes when the milestone is not finished until this scenario or requirement passes."}
+      note: text
+  follows:
+    description: A milestone starts only after that milestone is finished.
+    from: Change
+    to: Change
+    properties:
+      strength: {values: [hard, soft], description: hard when work truly cannot start earlier; soft when the order is a choice.}
+      note: text
+  shapes:
+    description: A decision fixes what this requirement or scenario says; revisiting the decision means revisiting it.
+    from: Decision
+    to: [Requirement, Scenario]
+    properties:
+      note: text
 ---
 # Code Ontology Schema
 

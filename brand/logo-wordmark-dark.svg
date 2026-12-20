@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 128" width="360" height="128" role="img" aria-label="Qbiq">
+  <title>Qbiq</title>
+  <g transform="translate(0,0) scale(0.25)">
+  <mask id="counter" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><polygon points="232.00,148.00 311.67,194.00 311.67,286.00 232.00,332.00 152.33,286.00 152.33,194.00" fill="#000"/></mask>
+  <g mask="url(#counter)">
+  <polygon points="232.00,56.00 391.35,148.00 232.00,240.00 72.65,148.00" fill="#7DD3FC"/>
+  <polygon points="72.65,148.00 232.00,240.00 232.00,424.00 72.65,332.00" fill="#0EA5E9"/>
+  <polygon points="232.00,240.00 391.35,148.00 391.35,332.00 232.00,424.00" fill="#0369A1"/>
+  </g>
+  <polygon points="252.78,244.00 413.87,337.00 455.43,313.00 294.35,220.00" fill="#FDBA74"/>
+  <polygon points="252.78,244.00 413.87,337.00 413.87,385.00 252.78,292.00" fill="#F97316"/>
+  <polygon points="413.87,337.00 455.43,313.00 455.43,361.00 413.87,385.00" fill="#C2410C"/>
+  </g>
+  <text x="140" y="88" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="84" font-weight="800" letter-spacing="-2" fill="#E0F2FE">qbiq</text>
+</svg>

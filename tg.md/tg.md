@@ -10,3 +10,4 @@ This directory defines the high-level concepts, business logic and architecture 
 - [[milestones]] — the effects-first v1 plan M1–M10, v1.1 and v2, with the scenarios that gate each
 - [[code-ontology]] — shared vocabulary of intent types and typed edges between intent and code
 - [[brand]] — the cubical Q logo and palette
+- [[site]] — the static website in site/ that explains why Qbiq exists and how it works

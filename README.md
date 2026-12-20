@@ -9,6 +9,8 @@
 
 Qbiq is a new language. Its design intent (decisions, requirements, constraints, test specs) is kept as a typed graph in [`tg.md/`](tg.md/) and checked with the `tg` CLI.
 
+**Website:** https://volland.github.io/qbiq/ explains why Qbiq exists and how it works. Its source is in [`site/`](site/).
+
 ## Logo
 
 The mark is a cubical Q: an isometric cube with an open hexagonal counter, crossed by an orange bar as the tail. It is generated from geometry by [`brand/build.py`](brand/build.py).

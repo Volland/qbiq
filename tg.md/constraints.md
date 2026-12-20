@@ -64,7 +64,7 @@ An inductive type whose constructors take the type being defined in a negative p
 
 **Source:** Coquand, Paulin, *Inductively defined types*, COLOG 1988; Dybjer, *Inductive families*, 1994.
 
-This also binds the free-monad computation type: the continuation `R(x) -> Comp ε A` is strictly positive only because operation signatures cannot mention `Comp ε A` negatively.
+This also binds the free-monad computation type: the continuation `R x -> Eff ε A` is strictly positive only because operation signatures cannot mention `Eff ε A` negatively.
 
 - constrains:: [[openspec:core-calculus#Strict positivity]] {strength: must}
 - constrains:: [[openspec:effects#Effect declarations]] {strength: must}
@@ -77,7 +77,7 @@ Path types, `transp`, `hcomp` and Glue are formed only over fibrant (Kan) types.
 
 **Source:** Cohen, Coquand, Huber, Mörtberg 2018; Annenkov, Capriotti, Kraus, Sattler, *Two-Level Type Theory and Applications*, 2019 (MSCS 2023).
 
-Two-level type theory gives Qbiq a known-consistent frame: an inner fibrant layer `Type<u>` inside an outer layer `Outer<u>` that has no Kan structure.
+Two-level type theory gives Qbiq a known-consistent frame: an inner fibrant layer `Type u` inside an outer layer `Outer u` that has no Kan structure.
 
 - constrains:: [[openspec:cubical#Fibrancy restrictions]] {strength: must}
 - constrains:: [[openspec:core-calculus#Two-level universes]] {strength: must}
@@ -112,12 +112,12 @@ Transport along a path between indices of an inductive family cannot be pushed i
 
 **Source:** Agda 2.6.3 release notes (`--cubical-compatible`, transport for indexed inductive families); Cavallo, Harper, *Higher inductive types in cubical computational type theory*, POPL 2019.
 
-This is why user-declared indexed `enum`s wait for v1.1, and why `Comp` is kept parameterised rather than indexed.
+This is why user-declared indexed `inductive` families wait for v1.1, and why `Eff` is kept parameterised rather than indexed.
 
 - constrains:: [[openspec:cubical#Indexed families with formal transport]] {strength: must}
 - constrains:: [[openspec:core-calculus#Parameterised inductive types]] {strength: must}
 - constrains:: [[adr:0006]] {strength: must}
-- constrains:: [[adr:0003]] {strength: should, note: "label-and-depth addressing keeps Comp parameterised"}
+- constrains:: [[adr:0003]] {strength: should, note: "label-and-depth addressing keeps Eff parameterised"}
 
 ## IEEE float equality
 

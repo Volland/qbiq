@@ -93,6 +93,8 @@ The elaborator must insert `later` at *every* rejected call, including calls in 
 
 ## More Information
 
+Amended by [0024. Totality is weak-head; conversion stops at delay steps](0024-conversion-stops-at-delay-steps.md)
+
 Decided in the Qbiq design interview of 2026-12-20 (Q7). The normative text lives in the OpenSpec capabilities linked from the chosen option; `tg.md/` explains the design and links back here.
 
 - Related: [ADR 0002](0002-computations-as-free-monad-data.md), [ADR 0005](0005-two-level-universes.md), [ADR 0018](0018-tactics-as-an-algebraic-effect.md), [ADR 0020](0020-lexicographic-structural-termination.md) (which calls count as structural).

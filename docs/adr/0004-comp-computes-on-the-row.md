@@ -95,6 +95,8 @@ Programs whose rows are never pinned down keep postponed constraints until the e
 
 ## More Information
 
+Amended by [0023. Row kinds decide the sort of a computation](0023-row-kinds-for-fibrancy.md)
+
 Decided in the Qbiq design interview of 2026-12-20 (Q3). The normative text lives in the OpenSpec capabilities linked from the chosen option; `tg.md/` explains the design and links back here.
 
 - Related: [ADR 0002](0002-computations-as-free-monad-data.md), [ADR 0003](0003-row-sort-with-scoped-labels.md), [ADR 0010](0010-uniform-anf-effect-translation.md) (its ∅-bind simplification is exactly this reduction).

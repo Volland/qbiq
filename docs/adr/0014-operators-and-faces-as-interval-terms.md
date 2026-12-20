@@ -45,7 +45,7 @@ Six decisions. (1) `==` is the path type only; there is no Boolean `==`, and dec
 - shapes:: [[openspec:surface-syntax#Cubical syntax]]
 - shapes:: [[openspec:cubical#Interval and faces]]
 - shapes:: [[openspec:cubical#Interval and faces#Faces are interval terms]]
-- shapes:: [[openspec:surface-syntax#Operators#Double equals is a path type]]
+- shapes:: [[openspec:surface-syntax#Operators#Single equals is a path type]]
 - shapes:: [[openspec:surface-syntax#Operators#Interval operators next to closures]]
 - shapes:: [[openspec:surface-syntax#Operators#Plus resolves by name]]
 
@@ -90,5 +90,7 @@ Name-resolved `+` means a local function called `add` shadows arithmetic; diagno
 </consequence>
 
 ## More Information
+
+Superseded in part by [0027. Lean-shaped ASCII syntax](0027-lean-shaped-ascii-syntax.md): the path type is written `a = b`, and `==` is Boolean equality from `std`. The interval operators and faces-as-interval-terms stand.
 
 Decided in the Qbiq design interview of 2026-12-20 (Q14). Reference: Vezzosi, Mörtberg, Abel, *Cubical Agda*, JFP 2021, §2 (the interval and `Partial`). Related: [0012](0012-minimal-surface-language.md), [0013](0013-instance-arguments.md). The normative text lives in the OpenSpec capabilities linked from the chosen option.

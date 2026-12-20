@@ -80,4 +80,6 @@ Large numbers are slow in v1; M10 measures how slow.
 
 ## More Information
 
+Amended by [0026. String is a primitive view of a list of code points](0026-string-code-point-view.md)
+
 Decided in the Qbiq design interview of 2026-12-20 (Q16). References: IEEE 754-2019 §5.11; Cubical Agda's treatment of `Int` in `Cubical.Data.Int`. Related: [0012](0012-minimal-surface-language.md) (the cut table), [0021](0021-effects-first-milestones.md) (M6 gates the String rules). The normative text lives in the OpenSpec capabilities linked from the chosen option.

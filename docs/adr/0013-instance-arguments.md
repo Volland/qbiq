@@ -93,4 +93,6 @@ Recursive resolution through instances that take instance arguments can loop. Re
 
 ## More Information
 
+Amended by [0027. Lean-shaped ASCII syntax](0027-lean-shaped-ascii-syntax.md): the binder is `[m : C A]` and declarations are `instance name : C A := …`, replacing `<[m: C<A>]>` and `#[instance]`.
+
 Decided in the Qbiq design interview of 2026-12-20 (Q13). References: Devriese and Piessens, *On the Bright Side of Type Classes: Instance Arguments in Agda*, ICFP 2011; Selsam, Ullrich, de Moura, *Tabled Typeclass Resolution*, 2020 (the rejected Lean design). Related: [0012](0012-minimal-surface-language.md), [0014](0014-operators-and-faces-as-interval-terms.md), [0021](0021-effects-first-milestones.md) (M8). The normative text lives in the OpenSpec capabilities linked from the chosen option.

@@ -98,6 +98,8 @@ Divergent recursion would make building a tree diverge; this forced [ADR 0008](0
 
 ## More Information
 
+Amended by [0025. Comp is an ordinary parameterised inductive type over row families](0025-comp-as-parameterised-inductive.md)
+
 Decided in the Qbiq design interview of 2026-12-20 (Q1). The normative text lives in the OpenSpec capabilities linked from the chosen option; `tg.md/` explains the design and links back here.
 
 - Follow-up decisions: [ADR 0003](0003-row-sort-with-scoped-labels.md) (what a row is), [ADR 0004](0004-comp-computes-on-the-row.md) (the empty row), [ADR 0008](0008-div-as-a-delay-operation.md) (divergence), [ADR 0010](0010-uniform-anf-effect-translation.md) (the surface translation).

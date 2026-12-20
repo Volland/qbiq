@@ -129,6 +129,8 @@ Boolean-heavy code (`and(lt(a, b), …)`) is verbose. Instance arguments (ADR 00
 
 ## More Information
 
+Superseded in part by [0027. Lean-shaped ASCII syntax](0027-lean-shaped-ascii-syntax.md) (spellings) and amended by [0030. Surface sugar lives in std](0030-sugar-lives-in-std.md): `if`, `&&`, comparisons, records, `?` and `for` return as `std` macros; the kernel cuts stand.
+
 Supersedes [0009. Laziness only for pure computations](0009-laziness-only-for-pure-computations.md)
 
 Decided in the Qbiq design interview of 2026-12-20 (Q11, Q12). Related records: [0013](0013-instance-arguments.md) (traits replaced by instances), [0014](0014-operators-and-faces-as-interval-terms.md) (operators), [0016](0016-minimal-builtin-data.md) (numbers), [0017](0017-cut-heap-and-references.md) (references), [0020](0020-lexicographic-structural-termination.md) (what recursion is accepted as total). The normative text lives in the OpenSpec capabilities linked from the chosen option; `tg.md/principles.md` and `tg.md/idioms.md` explain the design and link back here.

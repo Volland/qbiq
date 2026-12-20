@@ -1,30 +1,35 @@
 ---
 type: Change
-specs: ["adr:0021"]
+specs: ["adr:0021", "adr:0027", "adr:0028", "adr:0029", "adr:0030", "adr:0031"]
 ---
 # Milestones
 
-The v1 build plan, effects first: syntax, core, elaboration, then effects, then the cubical layer, instances, tactics and benchmarks. Each milestone lists what it delivers and the scenarios that gate it.
+The v1 build plan, effects first: syntax, core, elaboration, effects, macros, then the cubical layer, instances, tactics and benchmarks. Each milestone lists what it delivers and the scenarios that gate it.
 
-Gate scenarios marked `gate: "yes"` must pass before the milestone is done. The canonical theorems T1–T11 are scenarios in the OpenSpec capabilities. Until M4 nothing runs: golden tests compare `qb norm` output.
+Gate scenarios marked `gate: "yes"` must pass before the milestone is done. The canonical theorems T1–T11 are scenarios in the OpenSpec capabilities. Until M4 nothing runs: golden tests compare `qb norm` output. Until M4b there are no macros, so M1–M4 scenarios use only the built-in grammar; `std` data such as `List` and `append` are ordinary definitions in that grammar.
 
 ## M1 Syntax
 
-`qb-syntax`: lexer, recursive-descent and Pratt parser, AST with spans, pretty-printer, and teaching errors for every cut keyword.
+`qb-syntax`: the extensible, layout-sensitive parser loaded with the built-in grammar, lossless `Syntax` trees, the printer, and teaching errors for Rust and Unicode spellings.
 
 - delivers:: [[openspec:surface-syntax#Lexical structure]]
+- delivers:: [[openspec:surface-syntax#Layout]]
 - delivers:: [[openspec:surface-syntax#Declarations]]
+- delivers:: [[openspec:surface-syntax#Application and binders]]
 - delivers:: [[openspec:surface-syntax#Control flow is recursion and match]]
 - delivers:: [[openspec:surface-syntax#Operators]]
 - delivers:: [[openspec:surface-syntax#Cubical syntax]]
 - delivers:: [[openspec:surface-syntax#Teaching errors for cut features]]
 - delivers:: [[openspec:surface-syntax#Lexical structure#Cut keywords are recognised]] {gate: "yes"}
-- delivers:: [[openspec:surface-syntax#Teaching errors for cut features#If is rejected with its idiom]] {gate: "yes"}
+- delivers:: [[openspec:surface-syntax#Lexical structure#Unicode operator is rejected with its ASCII spelling]] {gate: "yes"}
+- delivers:: [[openspec:surface-syntax#Teaching errors for cut features#Rust spellings are taught]] {gate: "yes"}
+- delivers:: [[openspec:macros#Syntax trees]]
+- delivers:: [[openspec:macros#Syntax trees#Unchanged syntax prints back identically]] {gate: "yes", note: "ADR 0028"}
 - delivers:: [[openspec:cli#Golden tests]]
 
 ## M2 Core
 
-`qb-core`: values, NbE evaluation and quotation, conversion, `Type<u>` and `Outer<u>`, parameterised enums with named fields, case trees and the `String` primitive.
+`qb-core`: values, NbE evaluation and quotation, conversion, `Type u` and `Outer u`, parameterised inductive types with named fields, case trees and the `String` primitive.
 
 - follows:: [[milestones#M1 Syntax]] {strength: hard}
 - delivers:: [[openspec:core-calculus#Two-level universes]]
@@ -35,6 +40,7 @@ Gate scenarios marked `gate: "yes"` must pass before the milestone is done. The 
 - delivers:: [[openspec:core-calculus#Conversion by normalisation]]
 - delivers:: [[openspec:core-calculus#Two-level universes#Outer does not contain itself]] {gate: "yes"}
 - delivers:: [[openspec:core-calculus#Strict positivity#Negative occurrence is rejected]] {gate: "yes"}
+- delivers:: [[openspec:core-calculus#String primitive#Code-point view round trip]] {gate: "yes", note: "ADR 0026; parse_nat lands with std"}
 - delivers:: [[openspec:cli#Commands]]
 
 ## M3 Elaboration
@@ -56,12 +62,18 @@ Gate scenarios marked `gate: "yes"` must pass before the milestone is done. The 
 
 ## M4 Effects
 
-The `Row` sort, the `Comp` family, effect declarations, deep multi-shot handlers, the ANF effect translation, and `qb-rt` with `print`, `read_line` and `later`. Hello world runs.
+The `Row` sort, the `Eff` family, effect declarations, deep multi-shot handlers, the ANF effect translation, and `qb-rt` with `print`, `read_line` and `later`. Hello world runs.
 
 - follows:: [[milestones#M3 Elaboration]] {strength: hard}
 - delivers:: [[openspec:effects#Effect declarations]]
 - delivers:: [[openspec:effects#Row sort]]
 - delivers:: [[openspec:effects#Prenex row polymorphism]]
+- delivers:: [[openspec:effects#Row kinds]]
+- delivers:: [[openspec:effects#Row kinds#Primitive effect rejected at a type row]] {gate: "yes", note: "ADR 0023"}
+- delivers:: [[openspec:effects#Computation type#Non-empty row unfolds to an ordinary enum]] {gate: "yes", note: "ADR 0025"}
+- delivers:: [[openspec:core-calculus#Evaluator totality#Distinct delay trees are not unfolded]] {gate: "yes", note: "ADR 0024"}
+- delivers:: [[openspec:effects#Effect declarations#Scoped catch is a handler function]]
+- delivers:: [[openspec:effects#Effect declarations#Outer type in a signature is rejected]] {gate: "yes", note: "found in review round 2"}
 - delivers:: [[openspec:effects#Computation type]]
 - delivers:: [[openspec:effects#Deep handlers]]
 - delivers:: [[openspec:effects#Multi-shot resume]]
@@ -79,11 +91,29 @@ The `Row` sort, the `Comp` family, effect declarations, deep multi-shot handlers
 - delivers:: [[openspec:effects#Multi-shot resume#Two flips give four results]] {gate: "yes", note: "canonical theorem T8"}
 - delivers:: [[openspec:runtime#Driver loop#Hello world runs]] {gate: "yes"}
 
+## M4b Macros and std sugar
+
+`syntax`, `macro_rules` and `macro` in the `Macro` tier, quotation and hygiene, shared fuel, the `std` sugar library, the teaching macros for kernel cuts, and `qb expand`. Users can now write `if`, `&&`, `structure` and `for`.
+
+- follows:: [[milestones#M4 Effects]] {strength: hard, note: "the Macro tier is an effect handled by the elaborator"}
+- delivers:: [[openspec:macros#Syntax categories and declarations]]
+- delivers:: [[openspec:macros#Quotation and splicing]]
+- delivers:: [[openspec:macros#Hygiene]]
+- delivers:: [[openspec:macros#Metaprogram fuel]]
+- delivers:: [[openspec:macros#Std sugar]]
+- delivers:: [[openspec:cli#Macro expansion]]
+- delivers:: [[openspec:macros#Syntax categories and declarations#User syntax is usable on the next command]] {gate: "yes"}
+- delivers:: [[openspec:macros#Hygiene#Macro names do not capture]] {gate: "yes"}
+- delivers:: [[openspec:macros#Metaprogram fuel#Looping macro is stopped]] {gate: "yes"}
+- delivers:: [[openspec:macros#Std sugar#If expands to match]] {gate: "yes"}
+- delivers:: [[openspec:macros#Std sugar#And short-circuits]] {gate: "yes"}
+- delivers:: [[openspec:surface-syntax#Teaching errors for cut features#While is rejected with its idiom]] {gate: "yes", note: "a std teaching macro"}
+
 ## M5 Paths and Kan operations
 
-The interval and face normaliser, `PathP`, and `transp` and `hcomp` at Π, Σ, PathP, data and `Comp`. Gates: T2, T3, T7b and T9.
+The interval and face normaliser, `PathP`, and `transp` and `hcomp` at Π, Σ, PathP, data and `Eff`. Gates: T2, T3, T7b and T9.
 
-- follows:: [[milestones#M4 Effects]] {strength: soft, note: "effects-first was a choice; cubical could have gone first"}
+- follows:: [[milestones#M4b Macros and std sugar]] {strength: soft, note: "effects-first was a choice; cubical could have gone first"}
 - delivers:: [[openspec:cubical#Interval and faces]]
 - delivers:: [[openspec:cubical#Path types]]
 - delivers:: [[openspec:cubical#Kan operations]]
@@ -94,6 +124,8 @@ The interval and face normaliser, `PathP`, and `transp` and `hcomp` at Π, Σ, P
 - delivers:: [[openspec:effects#Deep handlers#Run state equals by refl]] {gate: "yes", note: "canonical theorem T7b"}
 - delivers:: [[openspec:cubical#Fibrancy restrictions#IO computation in a path is rejected]] {gate: "yes", note: "canonical theorem T9"}
 - delivers:: [[openspec:cubical#Kan operations on computations#Transport along a state line]] {gate: "yes"}
+- delivers:: [[openspec:effects#Row kinds#Type row is fibrant]] {gate: "yes", note: "needs path types"}
+- delivers:: [[openspec:effects#Row kinds#Generic row is outer]] {gate: "yes"}
 
 ## M6 Glue and univalence
 
@@ -116,19 +148,24 @@ HIT declarations with boundaries, boundary checks on matches, `hcomp` as a forma
 
 ## M8 Instance arguments
 
-Agda-style instance arguments: the `<[m: C<A>]>` binder, `#[instance]`, and unique-candidate resolution. Elaborator only; the kernel does not change. Gate: T10.
+Agda-style instance arguments: the `[m : C A]` binder, `instance` declarations, and unique-candidate resolution. Elaborator only; the kernel does not change. Gate: T10.
 
-- follows:: [[milestones#M4 Effects]] {strength: hard}
+- follows:: [[milestones#M4b Macros and std sugar]] {strength: hard, note: "T10 uses std's structure"}
 - delivers:: [[openspec:elaboration#Instance arguments]]
 - delivers:: [[openspec:elaboration#Instance arguments#Plus resolves at Nat and Int]] {gate: "yes", note: "canonical theorem T10"}
 - delivers:: [[openspec:elaboration#Instance arguments#Ambiguous instances are an error]] {gate: "yes"}
 
-## M9 Tactics
+## M9 Elab tier, tactics and server
 
-The `Tactic` effect handled by the elaborator, reflected `Term` and `Syntax`, `elab`, `assign`, `$` splicing, fuel, and the `std` tactic library. Gate: T11.
+The `Elab` tier with `elab_rules`, the `Tactic` effect on top of it, reflected `Term`, `elab`, `assign`, quotation in tactics, the `std` tactic syntax, and `qb server`. Gate: T11.
 
 - follows:: [[milestones#M8 Instance arguments]] {strength: soft}
 - follows:: [[milestones#M7 Higher inductive types]] {strength: soft, note: "Term must mirror the full core, HITs included"}
+- delivers:: [[openspec:macros#Macro and Elab tiers]]
+- delivers:: [[openspec:macros#Macro and Elab tiers#Macro cannot see types]] {gate: "yes"}
+- delivers:: [[openspec:macros#Macro and Elab tiers#Elab rule is type-directed]] {gate: "yes"}
+- delivers:: [[openspec:cli#Interactive server]]
+- delivers:: [[openspec:cli#Interactive server#Goals at a position]] {gate: "yes", note: "ADR 0031"}
 - delivers:: [[openspec:tactics#Tactic effect]]
 - delivers:: [[openspec:tactics#Reflected terms]]
 - delivers:: [[openspec:tactics#Syntax capture and splicing]]
@@ -143,11 +180,11 @@ The `Tactic` effect handled by the elaborator, reflected `Term` and `Syntax`, `e
 
 Baseline numbers for the free-monad runtime, unary `Nat` and NbE-as-interpreter, so the v2 backend work has a reference. No pass or fail gate.
 
-- follows:: [[milestones#M9 Tactics]] {strength: soft}
+- follows:: [[milestones#M9 Elab tier, tactics and server]] {strength: soft}
 
 ## v1.1 Indexed families
 
-User-declared indexed `enum`s with formal `transpX` constructors and generated clauses, ported from Agda's `--cubical-compatible`. Gate: T1 on an indexed `Vect`.
+User-declared indexed `inductive` families with formal `transpX` constructors and generated clauses, ported from Agda's `--cubical-compatible`. Gate: T1 on an indexed `Vect`.
 
 - follows:: [[milestones#M10 Benchmarks]] {strength: soft}
 - delivers:: [[openspec:cubical#Indexed families with formal transport]]

@@ -1,7 +1,7 @@
 # elaboration Specification
 
 ## Purpose
-How `qb-elab` turns surface syntax into checked core terms: bidirectional checking with metavariables and pattern unification, implicit arguments, dependent pattern matching without axiom K, coverage, termination, the translation of direct-style effectful code into `Comp`/`bind` core, row unification, and instance arguments. It is delivered in milestone M3, with the effect translation in M4 and instance arguments in M8. It realizes ADR 0006 (without-K matching), ADR 0010 (uniform ANF effect translation), ADR 0013 (instance arguments) and ADR 0020 (lexicographic structural termination), and follows the elaboration-zoo design.
+How `qb-elab` turns surface syntax into checked core terms: bidirectional checking with metavariables and pattern unification, implicit arguments, dependent pattern matching without axiom K, coverage, termination, the translation of direct-style effectful code into `Eff`/`bind` core, row unification, and instance arguments. It is delivered in milestone M3, with the effect translation in M4 and instance arguments in M8. It realizes ADR 0006 (without-K matching), ADR 0010 (uniform ANF effect translation), ADR 0013 (instance arguments) and ADR 0020 (lexicographic structural termination), follows the elaboration-zoo design, and uses the implicit and instance binders of ADR 0027 (Lean-shaped ASCII syntax).
 
 ## Requirements
 
@@ -9,17 +9,18 @@ How `qb-elab` turns surface syntax into checked core terms: bidirectional checki
 The elaborator SHALL check terms against expected types and infer the rest, in the elaboration-zoo style: contextual metavariables, pattern unification with pruning, and postponement of blocked constraints. An unsolvable constraint SHALL be reported, never guessed. Interval constraints SHALL be solved only when both sides are syntactically equal after De Morgan normalisation. Top-level definitions SHALL carry full signatures, including their row.
 
 #### Scenario: Unannotated top-level function is rejected
-- **WHEN** `qb check` reads `fn id(x) { x }`
+- **WHEN** `qb check` reads `def id x := x`
 - **THEN** it reports that a top-level function needs parameter and return types
-- **AND** `fn id<A: Type>(x: A) -> A { x }` is accepted
+- **AND** `def id {A : Type} (x : A) : A := x` is accepted
 
 ### Requirement: Implicit arguments
-Parameters in `<…>` SHALL be implicit: at each use the elaborator inserts a fresh metavariable for each, solved by unification. They MAY be given explicitly with turbofish `f::<a, b>(…)`, positionally and in declaration order; level and row parameters in the list are skipped by turbofish unless given by name (`f::<u = 1>`).
+Parameters in implicit binders `{A : Type}` SHALL be implicit: at each use the elaborator inserts a fresh metavariable for each, solved by unification. They MAY be given explicitly by name, `f (A := Nat)`, in any order and alongside the explicit arguments; level and row parameters are given by name in the same way, `f (u := 1)` and `f (e := {IO})`. There SHALL be no turbofish and no positional form for implicit arguments.
 
 #### Scenario: Turbofish supplies implicits
-- **GIVEN** `fn replicate<A: Type>(n: Nat, a: A) -> List<A>`
-- **WHEN** `replicate::<Bool>(2, True)` is checked
-- **THEN** it elaborates to `replicate(Bool, 2, True)` with no metavariables left
+- **GIVEN** `def replicate {A : Type} (n : Nat) (a : A) : List A`
+- **WHEN** `replicate (A := Bool) 2 true` is checked
+- **THEN** it elaborates to `replicate Bool 2 true` with no metavariables left
+- **AND** the old turbofish form `replicate::<Bool>(2, true)` is rejected with the teaching error for Rust spellings
 
 ### Requirement: Without-K pattern matching
 Pattern matching SHALL compile to case trees with first-match semantics and no overlapping clauses. Index unification SHALL be proof-relevant (Cockx and Devriese): every step is an equivalence; solution, injectivity and conflict are allowed; the deletion rule (dropping a reflexive equation between non-variable terms) SHALL never be used. A match that needs deletion SHALL be rejected with "cannot match without K: stuck on …".
@@ -27,7 +28,7 @@ Pattern matching SHALL compile to case trees with first-match semantics and no o
 #### Scenario: Axiom K via deletion is rejected
 - **GIVEN** an identity type defined as a recursive family and
   ```qb
-  theorem k<A: Type, a: A>(p: a == a) -> p == refl::<A, a>() { ?k }
+  theorem k {A : Type} {a : A} (p : a = a) : p = refl (A := A) (a := a) := ?k
   ```
   attempted by matching `p` against `refl`
 - **WHEN** `qb check` runs
@@ -36,15 +37,14 @@ Pattern matching SHALL compile to case trees with first-match semantics and no o
 #### Scenario: Append on recursive vectors
 - **GIVEN** canonical theorem T1:
   ```qb
-  fn Vect<A: Type>(n: Nat) -> Type {
-      match n { Zero => Unit, Succ(m) => (A, Vect<A>(m)) }
-  }
-  fn append<A: Type>(n: Nat, m: Nat, xs: Vect<A>(n), ys: Vect<A>(m)) -> Vect<A>(n + m) {
-      match n {
-          Zero => ys,
-          Succ(k) => (xs.1, append(k, m, xs.2, ys)),
-      }
-  }
+  def Vect (A : Type) (n : Nat) : Type :=
+    match n with
+    | zero => Unit
+    | succ m => (A, Vect A m)
+  def append {A : Type} (n m : Nat) (xs : Vect A n) (ys : Vect A m) : Vect A (n + m) :=
+    match n with
+    | zero => ys
+    | succ k => (xs.1, append k m xs.2 ys)
   ```
 - **WHEN** `qb check` runs
 - **THEN** `append` is accepted as pure, total and structurally recursive on `n`
@@ -53,67 +53,73 @@ Pattern matching SHALL compile to case trees with first-match semantics and no o
 Every `match` SHALL cover all constructors of the scrutinee's type: for a higher inductive type, every point constructor and every path constructor. Clauses for the formal `hcomp` (and, for parameterised HITs, `transp`) constructors SHALL be generated by the compiler, not written by the user. A missing clause is an error that lists the uncovered constructors.
 
 #### Scenario: Missing path constructor clause is rejected
-- **WHEN** `fn f(c: Circle) -> Nat { match c { Base => 0 } }` is checked
-- **THEN** it is rejected with "missing clause for path constructor `Loop(i)`"
+- **WHEN** `def f (c : Circle) : Nat := match c with | base => 0` is checked
+- **THEN** it is rejected with "missing clause for path constructor `loop i`"
 
 ### Requirement: Lexicographic structural termination
-A definition without `Div` in its row SHALL be accepted only if every recursive call makes a tuple of its arguments smaller in lexicographic order, where smaller means a strict subterm from pattern matching. Path-constructor arguments and the base and tubes of generated `hcomp` clauses count as subterms. Failure SHALL give a teaching error suggesting `/ {Div}`. Size-change termination is out of scope for v1.
+A definition without `Div` in its row SHALL be accepted only if every recursive call makes a tuple of its arguments smaller in lexicographic order, where smaller means a strict subterm from pattern matching. Path-constructor arguments and the base and tubes of generated `hcomp` clauses count as subterms. Failure SHALL give a teaching error suggesting `Eff {Div}` in the result type. Size-change termination is out of scope for v1.
 
 #### Scenario: Ackermann is accepted
 - **GIVEN**
   ```qb
-  fn ack(m: Nat, n: Nat) -> Nat {
-      match (m, n) {
-          (Zero, _) => Succ(n),
-          (Succ(k), Zero) => ack(k, 1),
-          (Succ(k), Succ(j)) => ack(k, ack(m, j)),
-      }
-  }
+  def ack (m n : Nat) : Nat :=
+    match (m, n) with
+    | (zero, _) => succ n
+    | (succ k, zero) => ack k 1
+    | (succ k, succ j) => ack k (ack m j)
   ```
 - **WHEN** `qb check` runs
 - **THEN** it is accepted by the lexicographic order (m, n)
 
 #### Scenario: Non-structural recursion needs Div
-- **WHEN** `fn collatz(n: Nat) -> Nat { … collatz(next(n)) … }` is checked without a row
-- **THEN** it is rejected: "cannot show termination; add `/ {Div}` or recurse on a structurally smaller argument" and names the idiom "Termination without Div"
-- **AND** with `/ {Div}` the definition is accepted and each non-structural call is preceded by `Div::later()`
+- **WHEN** `def collatz (n : Nat) : Nat := … collatz (next n) …` is checked with no `Eff` in its result type
+- **THEN** it is rejected: "cannot show termination; add `Eff {Div}` to the result type or recurse on a structurally smaller argument" and names the idiom "Termination without Div"
+- **AND** with result type `Eff {Div} Nat` the definition is accepted and each non-structural call is preceded by `Div.later ()`
 
 ### Requirement: Mutual function groups
 Functions that refer to each other SHALL be checked together as one group. Termination SHALL treat the group as a single function with an extra tag argument as the first lexicographic component. Mutually inductive types SHALL be rejected in v1.
 
 #### Scenario: Even and odd are accepted
-- **GIVEN** `fn even(n: Nat) -> Bool` calling `odd(k)` on `Succ(k)` and `fn odd(n: Nat) -> Bool` calling `even(k)` on `Succ(k)`
+- **GIVEN** `def even (n : Nat) : Bool` calling `odd k` on `succ k` and `def odd (n : Nat) : Bool` calling `even k` on `succ k`
 - **WHEN** `qb check` runs
 - **THEN** both are accepted as total
 
 ### Requirement: Effect translation
-Direct-style bodies SHALL be translated to `Comp` core by a uniform ANF translation that sequences every call and operation with `bind`, strictly left to right (the function before its arguments, arguments and fields in order). Once a definition's rows are solved, a simplification pass SHALL reduce every `bind` at a known empty row before the term is stored. A pure function passed where an effectful one is expected SHALL be wrapped as `|x| ret(f(x))`.
+Direct-style bodies SHALL be translated to `Eff` core by a uniform ANF translation that sequences every call and operation with `bind`, strictly left to right (the function before its arguments, arguments and fields in order). The same translation SHALL apply to the operation and `return` clause bodies of `handle` (see effects, Deep handlers). Once a definition's rows are solved, a simplification pass SHALL reduce every `bind` at a known empty row before the term is stored. A pure function passed where an effectful one is expected SHALL be wrapped as `fun x => ret (f x)`.
 
 #### Scenario: Arguments run left to right
-- **GIVEN** a `State<Nat>` computation `pair(tick(), tick())` where `tick` returns the current counter and increments it
-- **WHEN** it is run with `run_state(0, …)`
+- **GIVEN** a `State Nat` computation `pair (tick ()) (tick ())` where `tick` returns the current counter and increments it
+- **WHEN** it is run with `run_state 0 …`
 - **THEN** the result is `((0, 1), 2)`
 
 #### Scenario: Pure definitions store no binds
-- **WHEN** `fn double(n: Nat) -> Nat { n + n }` is elaborated and stored
-- **THEN** the stored core term is `add(n, n)` with no `bind` or `ret`
+- **WHEN** `def double (n : Nat) : Nat := n + n` is elaborated and stored
+- **THEN** the stored core term is `add n n` with no `bind` or `ret`
 
 ### Requirement: Row unification at joins
-Where control flow joins (the arms of a `match`, the clauses of a handler), the arms SHALL be elaborated at one unified row; a pure arm is lifted with `ret`. Rows SHALL never be related by subtyping. A constraint `Comp ?e X =?= T` SHALL be postponed until `?e` is solved.
+Where control flow joins (the arms of a `match`, the clauses of a handler), the arms SHALL be elaborated at one unified row; a pure arm is lifted with `ret`. Rows SHALL never be related by subtyping. A constraint `Eff ?e X =?= T` SHALL be postponed until `?e` is solved.
 
 #### Scenario: Match arms with different rows
-- **WHEN** `match b { True => State::get(), False => 0 }` is elaborated in a function with row `{State<Nat>}`
-- **THEN** both arms have type `Comp {State<Nat>} Nat` and the `False` arm is `ret(0)`
+- **WHEN** `match b with | true => State.get () | false => 0` is elaborated in a function with row `{State Nat}`
+- **THEN** both arms have type `Eff {State Nat} Nat` and the `false` arm is `ret 0`
 
 ### Requirement: Instance arguments
-In milestone M8 the elaborator SHALL support instance-implicit parameters `<[m: Monoid<A>]>` whose candidates are `#[instance]` definitions of record type. An instance argument SHALL be solved only when exactly one candidate fits, possibly after solving that candidate's own instance arguments; otherwise it is an error listing the candidates. There SHALL be no priorities, backtracking or default instances, and the kernel never sees instances.
+In milestone M8 the elaborator SHALL support instance-implicit parameters, written `[m : Monoid A]` or `[Monoid A]`, whose candidates are `instance` declarations of record type. An instance argument SHALL be solved only when exactly one candidate fits, possibly after solving that candidate's own instance arguments; otherwise it is an error listing the candidates. There SHALL be no priorities, backtracking or default instances, and the kernel never sees instances.
 
 #### Scenario: Plus resolves at Nat and Int
-- **GIVEN** canonical theorem T10: a record `Add<A> { add: fn(A, A) -> A }`, instances `#[instance] fn add_nat() -> Add<Nat>` and `#[instance] fn add_int() -> Add<Int>`, and `fn add<A: Type, [d: Add<A>]>(a: A, b: A) -> A { d.add(a, b) }`
-- **WHEN** `1 + 2` is checked at `Nat` and `Pos(1) + NegSuc(0)` at `Int`
-- **THEN** each resolves to the single matching instance and normalises to `3` and `Pos(0)`
+- **GIVEN** canonical theorem T10:
+  ```qb
+  structure Add (A : Type) where
+    add : A -> A -> A
+  instance add_nat : Add Nat := Add.mk nat_add
+  instance add_int : Add Int := Add.mk int_add
+  def add {A : Type} [d : Add A] (a b : A) : A := d.add a b
+  ```
+  where `nat_add` and `int_add` are addition on `Nat` and `Int`
+- **WHEN** `1 + 2` is checked at `Nat` and `pos 1 + negsuc 0` at `Int`
+- **THEN** each resolves to the single matching instance and normalises to `3` and `pos 0`
 
 #### Scenario: Ambiguous instances are an error
-- **GIVEN** two `#[instance]` definitions of type `Add<Nat>`
+- **GIVEN** two `instance` declarations of type `Add Nat`
 - **WHEN** `1 + 2` is checked at `Nat`
-- **THEN** it is rejected with "ambiguous instance for `Add<Nat>`" listing both candidates
+- **THEN** it is rejected with "ambiguous instance for `Add Nat`" listing both candidates

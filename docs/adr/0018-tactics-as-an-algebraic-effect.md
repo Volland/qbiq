@@ -90,4 +90,6 @@ Tactic divergence is bounded only by fuel, so a tactic that runs out of fuel is 
 
 ## More Information
 
+Amended by [0029. Macro and Elab tiers](0029-macro-and-elab-tiers.md): `Tactic` extends `Elab`, which extends `Macro`, and all three share one fuel.
+
 Decided in the Qbiq design interview of 2026-12-20 (Q6, Q18). References: de Bruijn's criterion as discussed in Barendregt and Wiedijk, *The challenge of computer mathematics*, 2005; Ullrich and de Moura, *Beyond Notations: Hygienic Macro Expansion for Theorem Proving Languages*, IJCAR 2020 (Lean 4 elaboration); Plotkin and Pretnar, *Handlers of Algebraic Effects*, ESOP 2009. Related: [0007](0007-propositions-without-lean-prop.md), [0008](0008-div-as-a-delay-operation.md), [0019](0019-full-reflection-with-locally-nameless-terms.md), [0021](0021-effects-first-milestones.md) (M9). The normative text lives in the OpenSpec capabilities linked from the chosen option.

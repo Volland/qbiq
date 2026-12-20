@@ -2,19 +2,27 @@ schema: spec-driven
 context: |
   Qbiq is a minimal, strict, dependently typed language with cubical type theory (CCHM as in Cubical Agda:
   interval, PathP, transp + hcomp, Glue/univalence, HITs) and row-typed algebraic effects whose computations
-  are free-monad data (Comp ε A). Files are .qb, the CLI is `qb`, the implementation is a Rust workspace:
+  are free-monad data (Eff ε A). The surface is Lean 4-shaped, ASCII and homoiconic: `Syntax` trees are std data and
+  the grammar is extensible by hygienic macros (ADRs 0027-0031). Files are .qb, the CLI is `qb`, the implementation is a Rust workspace:
   qb-syntax, qb-core, qb-elab, qb-rt, qb-cli. The intent graph is tg.md/ (overview, principles, constraints,
-  concepts, idioms, milestones); decisions are ADRs 0002-0022 in docs/adr/.
+  concepts, idioms, milestones); decisions are ADRs 0002-0031 in docs/adr/ (code in 0002-0022 uses the older Rust-shaped syntax).
   Binding rules for every proposal, design and task:
-  - Minimal language: control flow is recursion and `match` only; one spelling per concept. A change that adds
-    surface syntax or a type former must say why no idiom over the existing language suffices (tg.md/principles.md).
+  - Minimal language: the kernel and built-in grammar keep control flow to recursion and `match`; one spelling per
+    concept in core and std (user libraries are free). Sugar is a std macro, never a kernel or built-in grammar
+    change. A change that adds a type former or built-in syntax must say why a std macro or idiom does not suffice
+    (tg.md/principles.md). Examples in M1-M4 scenarios use only the built-in grammar.
   - Every cut feature keeps a teaching error and an idiom in tg.md/idioms.md; a change that cuts something adds both.
+    The parser teaches Rust and Unicode spellings; std macros teach kernel cuts.
+  - Metaprograms run in the Macro, Elab and Tactic effects (each extends the one before), share one fuel and never
+    perform IO; macros are hygienic and work on syntax only.
   - Port, do not invent: cubical Kan rules, HIT schema and without-K unification follow Cubical Agda and
     Cockx-Devriese; any deviation needs a new ADR. One golden test per ported rule.
-  - Two levels: Type<u> (fibrant) inside Outer<u> (non-Kan); no Outer : Outer; strict positivity everywhere;
-    no K; no cumulativity; level and row polymorphism are prenex only.
-  - The NbE evaluator is total; only the qb-rt driver may diverge (Div is the delay op `later`). The kernel
-    re-checks every term produced by elaboration, instance search or tactics.
+  - Two levels: Type u (fibrant) inside Outer u (non-Kan); no Outer : Outer; strict positivity everywhere;
+    no K; no cumulativity; level and row polymorphism are prenex only. Row parameters are `Row` (Eff is outer)
+    or `TypeRow` (user effects only, Eff is fibrant); Eff at a closed row is the ordinary inductive EffT.
+  - Weak-head evaluation is total; conversion never unfolds definitions inside a `later` continuation; only the qb-rt driver may
+    diverge (Div is the delay op `later`). The kernel re-checks every term produced by elaboration,
+    instance search, macros or tactics.
   - Primitive effects are exactly IO (print, read_line) and Div (later) in v1.
   - Milestones are effects-first (tg.md/milestones.md); name the milestone a change belongs to.
 rules:

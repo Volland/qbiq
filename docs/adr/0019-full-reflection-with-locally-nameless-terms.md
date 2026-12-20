@@ -90,4 +90,6 @@ v1.1 `transpX` (ADR 0006) adds `Term` constructors, so tactics that match exhaus
 
 ## More Information
 
+Amended by [0028. Homoiconic extensible grammar](0028-homoiconic-extensible-grammar.md): `Syntax` is the lossless `std` tree, built with quotations as well as `$x` splicing.
+
 Decided in the Qbiq design interview of 2026-12-20 (Q19, Q20). References: Charguéraud, *The Locally Nameless Representation*, JAR 2012; de Moura and Ullrich, *The Lean 4 Theorem Prover and Programming Language*, CADE 2021 (`Expr`, `MetaM`); Christiansen and Brady, *Elaborator Reflection: Extending Idris in Idris*, ICFP 2016. Related: [0018](0018-tactics-as-an-algebraic-effect.md), [0006](0006-without-k-and-staged-indexed-families.md). The normative text lives in the OpenSpec capabilities linked from the chosen option.

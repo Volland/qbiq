@@ -62,4 +62,6 @@ The v0.1 handover text and any early notes that say Kubik, `.kub` or `Rt` must b
 
 ## More Information
 
+Amended by [0031. Tool access](0031-tool-access.md): the CLI adds `qb expand` and `qb server`, and the server replaces a REPL.
+
 Decided in the Qbiq design interview of 2026-12-20 (Q23). The brand is recorded in `tg.md/brand.md` (cubical Q logo and palette). Related: [0011](0011-single-outer-universe-for-pre-types.md) (the `Rt` → `Outer` rename), [0021](0021-effects-first-milestones.md). The normative text lives in the OpenSpec capabilities linked from the chosen option.

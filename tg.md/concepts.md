@@ -1,6 +1,6 @@
 ---
 type: Concept
-openspec: [core-calculus, effects, cubical, elaboration, tactics, surface-syntax]
+openspec: [core-calculus, effects, cubical, elaboration, tactics, surface-syntax, macros]
 ---
 # Concepts
 
@@ -8,19 +8,19 @@ Terms with one exact meaning in Qbiq. Use these words in code, docs, errors and 
 
 ## Fibrant type
 
-A type in `Type<u>`: it has Kan structure, so `transp`, `hcomp` and path types work over it, and it may appear in proofs. Data, pure functions, paths, Glue and HITs are fibrant.
+A type in `Type u`: it has Kan structure, so `transp`, `hcomp` and path types work over it, and it may appear in proofs. Data, pure functions, paths, Glue and HITs are fibrant.
 
-A function type is fibrant exactly when its domain and codomain are fibrant and its effect row contains only user-declared effects whose signatures are fibrant. `Comp ε A` with an algebraic row is an ordinary parameterised inductive type, so it is fibrant too.
+A function type is fibrant exactly when its domain and codomain are fibrant and its effect row contains only user-declared effects whose signatures are fibrant, with no tail of kind `Row`. `Eff ε A` at such a row is an ordinary parameterised inductive type, so it is fibrant too.
 
 <example>
 
-`Nat`, `fn(Nat) -> Nat`, `a == b`, `Circle`, `fn() -> Nat / {State<Nat>}`.
+`Nat`, `Nat -> Nat`, `a = b`, `Circle`, `Unit -> Eff {State Nat} Nat`.
 
 </example>
 
 <counterexample>
 
-`I`, `fn(i: I) -> Nat`, `fn() -> () / {IO}`: all are `Outer`, not fibrant.
+`I`, `I -> Nat`, `Unit -> Eff {IO} Unit`: all are `Outer`, not fibrant.
 
 </counterexample>
 
@@ -29,19 +29,19 @@ A function type is fibrant exactly when its domain and codomain are fibrant and 
 
 ## Outer type
 
-A type in `Outer<u>`, the outer, non-Kan level of two-level type theory. It holds the interval, partial elements, functions out of `I` and computations with primitive effects.
+A type in `Outer u`, the outer, non-Kan level of two-level type theory. It holds the interval, partial elements, functions out of `I` and computations with primitive effects.
 
-`Type<u> ⊆ Outer<u>` and `Outer<u> : Outer<u+1>`; there is no `Outer : Outer`. Outer definitions may still unfold in conversion, because the evaluator is total, but no path type, `transp`, `hcomp` or Glue is formed over an outer type. v0.1 called this universe `Rt`; it was renamed because it means "not Kan", not "runtime".
+`Type u ⊆ Outer u` and `Outer u : Outer (u+1)`; there is no `Outer : Outer`. Outer definitions may still unfold in conversion, because the evaluator is total, but no path type, `transp`, `hcomp` or Glue is formed over an outer type. v0.1 called this universe `Rt`; it was renamed because it means "not Kan", not "runtime".
 
 <example>
 
-`I`, `Partial<φ, A>`, `Sub<A, φ, u>`, `fn(i: I) -> A`, `fn() -> String / {IO}`.
+`I`, `Partial phi A`, `Sub A phi u`, `I -> A`, `Unit -> Eff {IO} String`.
 
 </example>
 
 <counterexample>
 
-`Ref<A>` was the v0.1 example of a runtime type; it no longer exists in v1.
+`Ref A` was the v0.1 example of a runtime type; it no longer exists in v1.
 
 </counterexample>
 
@@ -51,25 +51,29 @@ A type in `Outer<u>`, the outer, non-Kan level of two-level type theory. It hold
 
 ## Effect row
 
-The set of effects a computation may perform, written `/ {State<Nat>, Exn<String> | e}`. Rows are terms of the built-in sort `Row`, compared by normal form with Koka's scoped-label semantics.
+The set of effects a computation may perform, written `Eff {State Nat, Exn String | e} A`. Rows are terms of the built-in sort `Row`, compared by normal form with Koka's scoped-label semantics.
 
 Swapping two different labels gives the same row; duplicate labels keep their order; an optional tail is a row variable or meta. Rows are quantified only in prenex position, at the definition level, never by a core Π. A missing `/ ε` means the empty row: pure and total.
 
+A row variable has a kind: `Row` ranges over every row, `TypeRow` only over rows of user effects. The kind decides whether `Eff e A` is fibrant ([[adr:0023]]).
+
 <example>
 
-`{State<Nat>, Exn<E>}` ≡ `{Exn<E>, State<Nat>}`, but `{Exn<E>, Exn<E>}` ≠ `{Exn<E>}`.
+`{State Nat, Exn E}` ≡ `{Exn E, State Nat}`, but `{Exn E, Exn E}` ≠ `{Exn E}`.
 
 </example>
 
 - defines:: [[openspec:effects#Row sort]]
 - defines:: [[openspec:effects#Prenex row polymorphism]]
+- defines:: [[openspec:effects#Row kinds]]
 - defines:: [[adr:0003]]
+- defines:: [[adr:0023]]
 
 ## Effect label
 
-One entry of a row: an effect name applied to fibrant type arguments, such as `State<Nat>`. An operation in a computation is addressed by its label and its depth among same-named labels.
+One entry of a row: an effect name applied to fibrant type arguments, such as `State Nat`. An operation in a computation is addressed by its label and its depth among same-named labels.
 
-Addressing by (label, depth) rather than by position is what makes swapping different labels invisible in the core, and it is exactly Koka's evidence-passing index. Because labels carry types, a line `|i| Comp {State<S(i)>} A` can vary along `i`; the set of labels cannot.
+Addressing by (label, depth) rather than by position is what makes swapping different labels invisible in the core, and it is exactly Koka's evidence-passing index. Because labels carry types, a line `fun i => Eff {State (S i)} A` can vary along `i`; the set of labels cannot.
 
 - defines:: [[openspec:effects#Row sort#Duplicate labels keep their order]]
 - defines:: [[adr:0003]]
@@ -86,19 +90,26 @@ A function whose row contains a primitive effect is an `Outer` type. Primitive e
 
 ## Computation type
 
-`Comp ε A`, the core type of a computation with row `ε` returning `A`. It is a built-in family that computes on the row: empty gives `A`, non-empty gives a free-monad inductive, and a variable gives a stuck neutral.
+`Eff ε A`, the core type of a computation with row `ε` returning `A`. It is a built-in family that computes on the row: empty gives `A`, closed non-empty gives the ordinary inductive `EffT ε A`, and a variable tail gives a stuck neutral.
 
-Surface `fn(A) -> B / ε` is sugar for `fn(A) -> Comp ε B`. The non-empty case stays a real inductive type so that effect laws can later add path constructors, the quotient construction of Kidney, Yang and Wu.
+The surface writes the core type directly, `A -> Eff {ε} B`; v0.2 called it `Comp` and wrote `B / ε`. The non-empty case stays a real inductive type so that effect laws can later add path constructors, the quotient construction of Kidney, Yang and Wu.
 
 <example>
 
-`Comp {} Nat ⟶ Nat`; `Comp {State<Nat>} Nat` is a tree of `Ret` and `Op` nodes.
+`Eff {} Nat ⟶ Nat`; `Eff {State Nat} Nat ⟶ EffT {State Nat} Nat`, a tree of `ret` and `op` nodes.
 
 </example>
+
+<counterexample>
+
+`Eff {Div} Nat` is not ordinary data, even though it unfolds to the definition `EffT`: its values may unfold forever, so it is an outer delay type whose only eliminator is the driver.
+
+</counterexample>
 
 - defines:: [[openspec:effects#Computation type]]
 - defines:: [[adr:0002]]
 - defines:: [[adr:0004]]
+- defines:: [[adr:0025]]
 
 ## Handler
 
@@ -111,13 +122,14 @@ Because computations are data, a fully handled computation with an empty residua
 
 ## Delay step
 
-The `Div::later()` operation that the elaborator inserts before every recursive call the termination checker does not accept, and before every step of a `Div` loop.
+The `Div.later ()` operation that the elaborator inserts before every recursive call the termination checker does not accept, and before every step of a `Div` loop.
 
-Because each such step is an operation node, the tree of a divergent function is productive, and the NbE evaluator stays total: only the runtime driver, which runs the steps one by one, can diverge.
+Because each such step is an operation node, the tree of a divergent function is productive, and weak-head evaluation stays total. Conversion and quotation never unfold a top-level definition inside a `later` continuation, so only the runtime driver, which runs the steps one by one, can diverge.
 
 - defines:: [[openspec:core-calculus#Evaluator totality]]
 - defines:: [[openspec:runtime#Divergence only in the driver]]
 - defines:: [[adr:0008]]
+- defines:: [[adr:0024]]
 
 ## Interval
 
@@ -136,13 +148,13 @@ This follows Cubical Agda, where `Partial φ A` takes `φ : I`. One normaliser s
 
 <example>
 
-The boundary arms of `Loop(i: I) { ~i => Base, i => Base }`.
+The boundary arms of `| loop (i : I) [~i => base, i => base]`.
 
 </example>
 
 <counterexample>
 
-The v0.1 syntax `i == i0` is gone; `==` is only the path type.
+The v0.1 syntax `i == i0` is gone; `=` is the path type and `==` is Boolean equality.
 
 </counterexample>
 
@@ -158,9 +170,9 @@ A partial element given as face-indexed arms, `{ φ1 => u1, φ2 => u2 }`, that m
 
 ## Kan operation
 
-`transp(|i| A(i), φ, a)` and `hcomp(a0) { φ => |j| u }`, the two primitives that make a fibrant type behave like a space. Their reductions dispatch on the head of the type.
+`transp (fun i => A i) phi a` and `hcomp a0 [phi => fun j => u]`, the two primitives that make a fibrant type behave like a space. Their reductions dispatch on the head of the type.
 
-Qbiq ports Cubical Agda's rule for every type former: Π, Σ, PathP, the universe through Glue, Glue, data, HITs and `Comp`. `comp` and `transport` are library functions over these two.
+Qbiq ports Cubical Agda's rule for every type former: Π, Σ, PathP, the universe through Glue, Glue, data, HITs and `Eff` (through its ordinary inductive `EffT`). `comp` and `transport` are library functions over these two.
 
 - defines:: [[openspec:cubical#Kan operations]]
 - defines:: [[openspec:cubical#Kan operations on computations]]
@@ -184,7 +196,7 @@ A constructor the user never writes but that values can have: `hcomp` on a HIT, 
 
 A level or row parameter that a definition is generic over and every use instantiates. It is a schema variable, not a core Π binder. Levels and rows share this mechanism.
 
-It is written in the same `<…>` list as other implicits (`<u: Level, e: Row, A: Type<u>>`); the elaborator separates it out. Because there is no core Π over rows or levels, there is no `Typeω` and no higher-rank row.
+It is written as an implicit binder like any other (`{u : Level} {e : Row} {A : Type u}`); the elaborator separates it out. Because there is no core Π over rows or levels, there is no `Typeω` and no higher-rank row.
 
 - defines:: [[openspec:core-calculus#Prenex universe levels]]
 - defines:: [[openspec:effects#Prenex row polymorphism]]
@@ -193,7 +205,7 @@ It is written in the same `<…>` list as other implicits (`<u: Level, e: Row, A
 
 ## Instance argument
 
-An implicit argument written `<[m: Monoid<A>]>`, solved by finding exactly one `#[instance]` definition in scope that fits. A class is an ordinary record type.
+An implicit argument written `[m : Monoid A]` or `[Monoid A]`, solved by finding exactly one `instance` declaration in scope that fits. A class is an ordinary record type.
 
 Resolution is elaboration only; the kernel sees an explicit argument. Zero or several candidates is an error that lists them. There are no priorities and no backtracking.
 
@@ -202,9 +214,9 @@ Resolution is elaboration only; the kernel sees an explicit argument. Zero or se
 
 ## Reflected term
 
-A value of the `std` type `Term`, a locally nameless mirror of the core used by tactics: `BVar` for bound and `FVar(Local)` for free variables, plus `Meta(MetaId)` for holes.
+A value of the `std` type `Term`, a locally nameless mirror of the core used by tactics: `bvar` for bound and `fvar` for free variables, plus `meta` for holes.
 
-`Syntax` is the other reflected type: unelaborated source captured where a `Syntax` argument is expected, with `$x` splicing a value in. The handler op `elab` turns `Syntax` into `Term` in the goal's context.
+`Syntax` is the other reflected type: unelaborated source as a homoiconic tree (see [[concepts#Syntax tree]]), built with quotations and `$x` splicing. The `Elab` operation `elab` turns `Syntax` into `Term` in the goal's context.
 
 - defines:: [[openspec:tactics#Reflected terms]]
 - defines:: [[openspec:tactics#Syntax capture and splicing]]
@@ -216,9 +228,63 @@ A diagnostic for a feature Qbiq deliberately lacks: it names the cut feature and
 
 <example>
 
-`if` → "Qbiq has no `if`. Use `match c { True => a, False => b }` (idiom: Branching without if)."
+`while` → "Qbiq has no loops. Write a recursive `def`; add `Eff {Div}` if it may not terminate." (idiom: Loops as recursion), given by `std`'s `while` macro. `fn f(x: A)` → "Qbiq is Lean-shaped. Write `def f (x : A)`.", given by the parser.
 
 </example>
 
 - defines:: [[openspec:surface-syntax#Teaching errors for cut features]]
 - defines:: [[adr:0012]]
+
+## Syntax tree
+
+A value of the `std` type `Syntax`: atoms, identifiers with macro scopes, and nodes tagged by kind, each with its position and its comments and spacing. Every parse produces one; it is ordinary, fibrant data.
+
+This is what makes Qbiq homoiconic: macros, tactics and outside tools all read and write the same trees. Printing a tree that no macro has changed gives back the source byte for byte.
+
+<example>
+
+`` `(f a b) `` is a `Syntax` value: an application node with the identifiers `f`, `a` and `b`.
+
+</example>
+
+<counterexample>
+
+A reflected `Term` is not a syntax tree: it is elaborated core, after implicits, macros and the effect translation.
+
+</counterexample>
+
+- defines:: [[openspec:macros#Syntax trees]]
+- defines:: [[adr:0028]]
+
+## Syntax category
+
+A named part of the grammar that `syntax` declarations extend: `term`, `command`, `tactic`, `pattern`, `row`, or one a library declares with `declare_syntax_cat`.
+
+- defines:: [[openspec:macros#Syntax categories and declarations]]
+- defines:: [[adr:0028]]
+
+## Macro
+
+A rule that rewrites one `Syntax` tree into another before elaboration, declared with `macro_rules` or `macro`. It runs in the `Macro` tier, is hygienic, and never sees types.
+
+`std` sugar (`if`, `&&`, comparisons, `structure`, `?`, `for`) is made of macros, so the kernel never sees it. `qb expand` shows code with every macro expanded.
+
+<counterexample>
+
+An `elab_rules` elaborator is not a macro: it runs in the `Elab` tier, may read types and metas, and returns a reflected `Term`.
+
+</counterexample>
+
+- defines:: [[openspec:macros#Hygiene]]
+- defines:: [[openspec:macros#Std sugar]]
+- defines:: [[adr:0030]]
+
+## Metaprogram tier
+
+One of the three effects in which the elaborator runs Qbiq code at check time: `Macro` (syntax and fresh names), `Elab` (adds types and metas) and `Tactic` (adds goals). Each extends the one before.
+
+All three share one fuel, counted in `Div.later` steps, and none allows `IO`. Every core term they produce is re-checked by the kernel.
+
+- defines:: [[openspec:macros#Macro and Elab tiers]]
+- defines:: [[openspec:macros#Metaprogram fuel]]
+- defines:: [[adr:0029]]

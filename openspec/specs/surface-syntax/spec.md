@@ -1,156 +1,203 @@
 # surface-syntax Specification
 
 ## Purpose
-The surface syntax of Qbiq: the tokens, declarations, expressions, operators and cubical notation that `qb-syntax` parses from `.qb` files. Qbiq keeps a Rust look (`fn`, `let`, `enum`, `match`, `<generics>`, `|closures|`) but cuts every construct that has a smaller replacement: control flow is recursion and `match` only, and each cut feature is answered by a teaching error that names its idiom. It is delivered in milestone M1. It realizes ADR 0012 (minimal surface), ADR 0014 (operators and faces as interval terms), ADR 0017 (no `Heap`/`Ref` syntax) and ADR 0022 (the name Qbiq and the `.qb` extension).
+The built-in surface syntax of Qbiq: the tokens, layout, declarations, application and binder forms, built-in operators and cubical notation that `qb-syntax` parses from `.qb` files into `Syntax` trees. The surface is Lean 4-shaped and ASCII-only, with one spelling per concept in the built-in grammar and in `std`. The built-in grammar holds only what the core needs; every other convenience (`if`, `&&`, comparisons, records, `?`, `for`) is `std` syntax defined with the macro system of the `macros` capability. It is delivered in milestone M1 on the extensible parser framework. It realizes ADR 0027 (Lean-shaped ASCII syntax), ADR 0028 (homoiconic extensible grammar), ADR 0030 (sugar lives in std), ADR 0017 (no `Heap`/`Ref` syntax) and ADR 0022 (the name Qbiq and the `.qb` extension). Code examples in accepted ADRs 0002–0022 use the earlier Rust-shaped syntax; where they differ from this capability, this capability wins.
 
 ## Requirements
 
 ### Requirement: Lexical structure
-The lexer SHALL read UTF-8 `.qb` files into Rust-style tokens: Unicode XID identifiers, decimal natural-number literals, string literals with `\n`, `\t`, `\\` and `\"` escapes and no interpolation, `//` comments and nested `/* */` comments. There SHALL be no doc-comment, character, float or width-suffixed literal tokens. Cut keywords SHALL still be lexed as keywords so that the parser can answer them with a teaching error.
+The lexer SHALL read UTF-8 `.qb` files in which every character outside string literals and comments is ASCII. Tokens SHALL be ASCII identifiers (`[A-Za-z_][A-Za-z0-9_']*`, with `.` joining namespace parts), decimal natural-number literals, string literals with `\n`, `\t`, `\\` and `\"` escapes and no interpolation, `--` line comments and nested `/- -/` block comments. There SHALL be no character, float or width-suffixed literal tokens. Keywords of the built-in grammar SHALL be reserved; tokens that `std` syntax declarations add (such as `if` or `&&`) SHALL be reserved only where those declarations are imported. A non-ASCII character outside a string or comment SHALL be a lexical error that names its ASCII spelling when it has one.
 
 #### Scenario: Cut keywords are recognised
-- **GIVEN** a file containing `fn f(x: Nat) -> Nat { while x { x } }`
-- **WHEN** `qb check` lexes it
-- **THEN** `while` is produced as the cut keyword token `while`, not as an identifier
-- **AND** the parser reports the teaching error for loops, not "unknown identifier `while`"
+- **GIVEN** a file that imports `std` and contains `def f (x : Nat) : Nat := while x do x`
+- **WHEN** `qb check` reads it
+- **THEN** `while` is read as the `std` token `while`, not as an identifier
+- **AND** the `std` macro for `while` reports the teaching error for loops, not "unknown identifier `while`"
 
 #### Scenario: Comments
-- **GIVEN** a file with `// line`, `/* block /* nested */ still block */` and `/// not a doc comment`
+- **GIVEN** a file with `-- line`, `/- block /- nested -/ still block -/` and `/-- not a doc comment -/`
 - **WHEN** the file is lexed
-- **THEN** all three are skipped as comments (`///` is an ordinary line comment) and no token is produced for them
+- **THEN** all three are comments; no token is produced for them, and each is kept as trivia on the neighbouring token of the `Syntax` tree
 
-#### Scenario: Active and cut keyword sets
-- **WHEN** the lexer reads each of `fn let enum effect handle return resume match use Type Outer I i0 i1 transp hcomp Glue glue unglue by theorem`
-- **THEN** each is an active keyword
-- **AND** each of `if else while loop for in mut struct impl trait pub where as lazy force codata ctl` is a cut keyword token, never an identifier
+#### Scenario: Active keyword set
+- **WHEN** the lexer reads each of `def theorem inductive effect instance import open where with fun match handle return resume let by Type Outer I i0 i1 transp hcomp Glue glue unglue Eff Row TypeRow Level syntax macro macro_rules elab_rules`
+- **THEN** each is a keyword of the built-in grammar, never an identifier
+
+#### Scenario: Unicode operator is rejected with its ASCII spelling
+- **WHEN** `qb check` reads `def id (A : Type) : A → A := λ x => x`
+- **THEN** it reports at `→` "Qbiq source is ASCII; write `->`" and at `λ` "write `fun`"
+
+### Requirement: Layout
+Blocks SHALL be delimited by indentation as in Lean 4, with no braces or semicolons for blocks. The body after `:=`, and the blocks after `where`, `with` and `by`, SHALL consist of the following lines indented further than the line that opened them. Items of one block SHALL start at the same column; `;` MAY separate items on one line. Alternatives of `match`, `handle` and `inductive` SHALL each start with `|`.
+
+#### Scenario: Nested match and handle blocks
+- **GIVEN**
+  ```qb
+  def f (b : Bool) (c : Bool) : Nat :=
+    match b with
+    | true =>
+      match c with
+      | true => 1
+      | false => 2
+    | false => 3
+  ```
+- **WHEN** the file is parsed
+- **THEN** the inner `match` has two alternatives and the outer `match` has two
+- **AND** moving `| false => 3` to the inner column makes it an alternative of the inner `match`
 
 ### Requirement: Declarations
-A `.qb` file SHALL consist of `use` declarations followed by top-level `fn`, `theorem`, `enum` and `effect` declarations, all public, one namespace per file. A function SHALL be written `fn name<params>(args) -> R / ε { body }`, where `<params>` holds implicits, levels and rows and an omitted row means pure and total. `theorem` SHALL be a pure, total `fn` without a row. The only attributes SHALL be `#[opaque]` and `#[instance]`.
+A `.qb` file SHALL consist of `import` and `open` commands followed by top-level commands, all public, one namespace per file named by its path. The built-in commands SHALL be `def`, `theorem`, `inductive`, `effect`, `instance` and the macro commands of the `macros` capability. A definition SHALL be written `def name binders : R := body`, where binders are explicit `(x : A)`, implicit `{A : Type}`, instance `[Add A]` and the unit parameter `()`; an omitted `Eff` in `R` means pure and total. `theorem` SHALL be a pure, total `def`. The only attribute SHALL be `@[opaque]`. `structure` is `std` syntax (see the `macros` capability).
 
 #### Scenario: Single-constructor enum with named fields
 - **GIVEN**
   ```qb
-  enum Equiv<u: Level, A: Type<u>, B: Type<u>> {
-      Equiv { fun: fn(A) -> B, is_equiv: IsEquiv<A, B>(fun) },
-  }
+  inductive Equiv {u : Level} (A : Type u) (B : Type u) where
+    | mk (to_fun : A -> B) (is_equiv : IsEquiv to_fun)
   ```
 - **WHEN** the file is parsed and checked
-- **THEN** the declaration is accepted with projections `fun` and `is_equiv`
-- **AND** the same named-field syntax on an enum with two constructors is rejected with the teaching error for records
+- **THEN** the declaration is accepted with projections `Equiv.to_fun` and `Equiv.is_equiv`, written `e.to_fun` and `e.is_equiv`
+- **AND** `std`'s `structure Equiv … where to_fun : A -> B; is_equiv : IsEquiv to_fun` expands to the same declaration
 
 #### Scenario: Effect declaration
 - **GIVEN**
   ```qb
-  effect State<S: Type> {
-      fn get() -> S;
-      fn put(s: S) -> ();
-  }
+  effect State (S : Type) where
+    get : Unit -> S
+    put : S -> Unit
   ```
 - **WHEN** the file is parsed
-- **THEN** an effect `State` with parameter `S` and operations `get` and `put` is produced
-- **AND** a declaration using `ctl flip() -> Bool;` is rejected with the teaching error that says every operation is written with `fn`
+- **THEN** an effect `State` with parameter `S` and operations `State.get` and `State.put` is produced
+- **AND** an operation written `ctl flip : Unit -> Bool` is rejected with the teaching error that says every operation is an ordinary signature
 
 #### Scenario: Enum constructor forms
-- **WHEN** an enum declares positional constructors `C(A, B)`, a single named-field constructor `C { a: A, b: B(a) }`, or a path constructor `C(i: I) { φ => u, … }`
+- **WHEN** an `inductive` declares a constructor with fields `| c (a : A) (b : B)`, with fields that depend on earlier ones `| c (a : A) (b : B a)`, with an unnamed field `| c (_ : A)`, or a path constructor `| c (i : I) [phi => u, …]`
 - **THEN** each form is accepted
-- **AND** index brackets `enum V<A: Type>[n: Nat]` are rejected until milestone v1.1
+- **AND** on a single-constructor type every named field gives a projection (`x.a`), and every field, named or not, is reachable by `match`
+- **AND** a constructor whose result type has indices, `| nil : Vect A 0`, is rejected until milestone v1.1
 
 #### Scenario: Theorems are transparent by default
-- **GIVEN** `theorem t() -> Nat { 3 }` and `#[opaque] theorem u() -> Nat { 3 }`
-- **WHEN** conversion compares `t()` with `3` and `u()` with `3`
-- **THEN** `t()` is convertible with `3` and `u()` is not
+- **GIVEN** `theorem t : Nat := 3` and `@[opaque] theorem u : Nat := 3`
+- **WHEN** conversion compares `t` with `3` and `u` with `3`
+- **THEN** `t` is convertible with `3` and `u` is not
 
 #### Scenario: Unknown attribute is rejected
-- **WHEN** `#[inline] fn f() -> Nat { 0 }` is checked
-- **THEN** it is rejected with "unknown attribute; Qbiq has only `#[opaque]` and `#[instance]`"
+- **WHEN** `@[inline] def f : Nat := 0` is checked
+- **THEN** it is rejected with "unknown attribute; Qbiq has only `@[opaque]`"
+
+### Requirement: Application and binders
+Application SHALL be juxtaposition, `f a b`, for type and value arguments alike, associating left. An implicit or level or row parameter MAY be given by name, `f (A := Nat) (e := {IO})`; there SHALL be no turbofish and no positional explicit-implicit form. Function types SHALL be `A -> B` and `(x : A) -> B x`. Lambdas SHALL be `fun x => e`, `fun (x : A) => e` and `fun () => e`, and the same form abstracts over an interval variable. Pairs SHALL be `(a, b)`, product types `(A, B)` (told apart by the expected type), dependent pair types `(x : A ** B x)` with values `(a ** b)`, and projections `p.1` and `p.2`. Named fields SHALL be projected with `e.field`. A bare constructor name SHALL resolve against the expected type, in terms and in patterns, so a name that is a constructor of the scrutinee's type is always that constructor. A variable pattern that makes a later alternative unreachable SHALL be an error. Universes SHALL be written `Type u` and `Outer u`, with bare `Type` meaning `Type 0`. Effectful types SHALL be written `Eff {row} A`, with rows `{L1 a, L2 b | e}`.
+
+#### Scenario: One application form for types and values
+- **GIVEN** `def Vect (A : Type) (n : Nat) : Type := match n with | zero => Unit | succ m => (A, Vect A m)`
+- **WHEN** `def v : Vect Bool 2 := (true, (false, ()))` is checked
+- **THEN** it is accepted, `Vect Bool 2` being ordinary application
+
+#### Scenario: Implicit given by name
+- **GIVEN** `def replicate {A : Type} (n : Nat) (a : A) : List A`
+- **WHEN** `replicate (A := Bool) 2 true` is checked
+- **THEN** it elaborates to `replicate Bool 2 true` with no metavariables left
+- **AND** `replicate::<Bool>(2, true)` is rejected with the teaching error for Rust spellings
+
+#### Scenario: Bare constructor names resolve against the type
+- **WHEN** `def f (b : Bool) : Nat := match b with | true => 0 | false => 1` is checked
+- **THEN** `true` and `false` are the constructors of `Bool`, with no import or qualification
+- **AND** `match b with | flase => 0 | true => 1` is rejected: "`flase` binds a variable, so the alternative for `true` is unreachable; did you mean `false`?"
 
 ### Requirement: Control flow is recursion and match
-Expressions SHALL be limited to variables, application with optional turbofish, closures `|x| e`, blocks of `let` bindings ending in an expression, `match`, `handle` with `resume`, tuples and dependent pairs, path abstraction and application, the cubical primitives, holes and the operators. There SHALL be no `if`, loops, `break`, early `return`, assignment, `?` or method calls; `x.field` on a named-field constructor is the only use of `.`.
+After macro expansion, control flow SHALL be only `match` and recursion. The built-in expression forms SHALL be variables, application, `fun`, blocks of `let x := e` items ending in an expression, `match … with`, `handle … with` with `resume`, pairs, path abstraction and application, the cubical primitives, holes, quotations and the built-in operators. There SHALL be no built-in `if`, loops, `break`, early `return`, assignment or method calls. Inside a block, a non-final item that is not a `let` SHALL have type `Unit` (or `Eff ε Unit`, sequenced by the effect translation).
 
 #### Scenario: Match replaces if
 - **GIVEN**
   ```qb
-  fn max(a: Nat, b: Nat) -> Nat {
-      match le(a, b) { True => b, False => a }
-  }
+  def max (a b : Nat) : Nat :=
+    match le a b with
+    | true => b
+    | false => a
   ```
-- **WHEN** `qb check` runs
+- **WHEN** `qb check` runs without importing `std`'s sugar
 - **THEN** the function is accepted
-- **AND** the same function written with `if le(a, b) { b } else { a }` is rejected with the teaching error of idiom "Branching without if"
+- **AND** with `std` imported, `if le a b then b else a` expands to this `match` (see the `macros` capability)
 
 #### Scenario: Recursion replaces a loop
 - **GIVEN**
   ```qb
-  fn sum(xs: List<Nat>) -> Nat {
-      match xs { Nil => 0, Cons(x, rest) => x + sum(rest) }
-  }
+  def sum (xs : List Nat) : Nat :=
+    match xs with
+    | nil => 0
+    | cons x rest => x + sum rest
   ```
 - **WHEN** `qb check` runs
 - **THEN** the function is accepted as pure and total
-- **AND** the equivalent `let mut acc = 0; for x in xs { acc += x }; acc` is rejected with a teaching error
+- **AND** `std`'s `for x in xs do …` expands to a call of the recursive `for_each`, never to a loop
 
-#### Scenario: Semicolon only after let or unit
-- **WHEN** a block contains `{ let x = 1; f(x); x }` where `f(x) : Nat`
-- **THEN** it is rejected with "only a `let` or an expression of type `()` may be followed by `;`"
+#### Scenario: Sequenced items must be unit
+- **WHEN** a block contains the items `let x := 1`, `f x` and `x`, where `f x : Nat`
+- **THEN** it is rejected with "only a `let` or an expression of type `Unit` may be followed by another item"
 
 ### Requirement: Teaching errors for cut features
-For every construct cut from the language the checker SHALL report one teaching error at its span that names the construct, gives the Qbiq replacement with a code fragment and names the idiom that explains it, then recover and keep checking. Covered: `if`, `while`, `loop`, `for`, `let mut`, assignment, `struct`, `impl`, method calls, `trait`, `?`, `lazy`, `force`, `codata`, `ctl`, `!`, `·`, boolean operators, `Ref`, fixed-width and float types.
+For every construct cut from the language the checker SHALL report one teaching error at its span that names the construct, gives the Qbiq replacement with a code fragment and names the idiom that explains it, then recover and keep checking. The parser SHALL give the teaching errors for Rust spellings (`fn`, `enum`, `struct` as a keyword, `impl`, `trait`, `|x|` closures, turbofish `::<`, `let mut`, `#[…]` attributes) and for non-ASCII operators. `std` macros SHALL give the teaching errors for the kernel cuts: `while`, `loop`, `mut`, `lazy`, `force`, `codata`, `Ref`, and fixed-width and float type names.
 
-#### Scenario: If is rejected with its idiom
-- **WHEN** `qb check` reads `fn f(b: Bool) -> Nat { if b { 1 } else { 0 } }`
-- **THEN** it reports at the `if` span: "Qbiq has no `if`. Use `match b { True => 1, False => 0 }`." and names the idiom "Branching without if"
+#### Scenario: While is rejected with its idiom
+- **WHEN** `qb check` reads `def f (b : Bool) : Nat := while b do 0` with `std` imported
+- **THEN** it reports at the `while` span: "Qbiq has no loops. Write a recursive `def`; add `Eff {Div}` if it may not terminate." and names the idiom "Loops as recursion"
 - **AND** exits with a non-zero status
 
 #### Scenario: Mutable binding is rejected with its idiom
-- **WHEN** `qb check` reads `fn f() -> Nat { let mut x = 0; x = 1; x }`
-- **THEN** it reports at the `mut` span that Qbiq has no mutable locals, suggests shadowing `let x = 0; let x = 1;` or an accumulator parameter, and names the idiom "Accumulators instead of mutable locals"
+- **WHEN** `qb check` reads `def f : Nat := let mut x := 0; x`
+- **THEN** it reports at the `mut` span that Qbiq has no mutable locals, suggests shadowing `let x := 0` then `let x := 1`, or an accumulator parameter, and names the idiom "Accumulators instead of mutable locals"
+
+#### Scenario: Rust spellings are taught
+- **WHEN** `qb check` reads `fn id<A: Type>(x: A) -> A { x }`
+- **THEN** it reports one teaching error at `fn`: "Qbiq is Lean-shaped. Write `def id {A : Type} (x : A) : A := x`." and keeps checking the rest of the file
 
 #### Scenario: Checking continues after a teaching error
-- **GIVEN** a file whose first function uses `while` and whose second function has a type error
+- **GIVEN** a file whose first definition uses `while` and whose second definition has a type error
 - **WHEN** `qb check` runs
 - **THEN** both the teaching error and the type error are reported
 
 ### Requirement: Operators
-The operator set SHALL be exactly `==` (path type), `+`, `*`, `/\`, `\/` and `~`, plus `->`, `:`, `/` before a row, `=>` in arms and `$` (splice, only inside tactic arguments). `a + b` SHALL desugar to `add(a, b)` and `a * b` to `mul(a, b)` by ordinary name lookup. Precedence from tightest: `~`, `/\`, `\/`, `*`, `+`, `==`; binary operators associate left. There SHALL be no boolean equality operator.
+The built-in operators SHALL be exactly `=` (path type), `+` and `*` (resolved by name to `add` and `mul`), and the interval operators `/\`, `\/` and `~`, plus the punctuation `->`, `:`, `:=`, `=>`, `|`, `**`, `.` and `$` (splice, only inside quotations). Precedence from tightest: application, `~`, `/\`, `\/`, `*`, `+`, `=`, `->`. Every other operator SHALL be `std` syntax. `==` SHALL be Boolean equality, defined in `std`, never the path type.
 
 #### Scenario: Plus resolves by name
-- **GIVEN** a file with `fn add(a: Nat, b: Nat) -> Nat { … }` in scope
-- **WHEN** `fn f(n: Nat) -> Nat { n + 1 }` is checked
-- **THEN** the elaborated core term is `add(n, 1)`
+- **GIVEN** a file with `def add (a b : Nat) : Nat := …` in scope
+- **WHEN** `def f (n : Nat) : Nat := n + 1` is checked
+- **THEN** the elaborated core term is `add n 1`
 - **AND** with no `add` in scope the error is "no `add` in scope for `+`"
 
 #### Scenario: Interval operators next to closures
-- **WHEN** the expression `|i| p(~i /\ j)` is parsed
-- **THEN** it is a path abstraction over `i` whose body applies `p` to `(~i) /\ j`
+- **WHEN** the expression `fun i => p (~i /\ j)` is parsed
+- **THEN** it is an abstraction over `i` whose body applies `p` to `(~i) /\ j`
 
-#### Scenario: Double equals is a path type
-- **WHEN** `fn sym<A: Type, a: A, b: A>(p: a == b) -> b == a { |i| p(~i) }` is elaborated
-- **THEN** the parameter type is `Path<A>(a, b)` and the result type is `Path<A>(b, a)`
-- **AND** `match eq(x, y) { True => …, False => … }` is the only way to branch on equality of values
+#### Scenario: Single equals is a path type
+- **WHEN** `def sym {A : Type} {a b : A} (p : a = b) : b = a := fun i => p (~i)` is elaborated
+- **THEN** the parameter type is the path type `Path A a b` and the result type is `Path A b a`
+- **AND** `a == b` with `std` imported is the Boolean `beq a b`, and `match a == b with | true => … | false => …` branches on it
 
 ### Requirement: Cubical syntax
-The surface SHALL provide the interval `I` with `i0`, `i1`, `/\`, `\/` and `~`; path abstraction `|i| e` and application `p(r)`; `PathP<|i| A(i)>(a, b)`; systems `{ φ => u, … }` whose faces are interval terms; `transp(|i| A(i), φ, a)`; `hcomp(a0) { φ => |j| u }`; and `Glue<A> { φ => (T, e) }`, `glue` and `unglue`. `transport` and `comp` SHALL be library functions.
+The surface SHALL provide the interval `I` with `i0`, `i1`, `/\`, `\/` and `~`; path abstraction `fun i => e` and application `p r`; `PathP (fun i => A i) a b`; systems `[phi => u, …]` whose faces are interval terms; `transp (fun i => A i) phi a`; `hcomp a0 [phi => fun j => u]`; and `Glue A [phi => (T, e)]`, `glue` and `unglue`. `transport`, `comp`, `trans`, `sym` and `refl` SHALL be `std` definitions.
 
 #### Scenario: Symmetry reverses with tilde
-- **WHEN** `fn sym<A: Type, a: A, b: A>(p: a == b) -> b == a { |i| p(~i) }` is checked
+- **WHEN** `def sym {A : Type} {a b : A} (p : a = b) : b = a := fun i => p (~i)` is checked
 - **THEN** it is accepted
-- **AND** `|i| p(!i)` is rejected with a teaching error pointing to `~`
+- **AND** `fun i => p (!i)` is rejected with an error pointing to `~` (`!` is `std` Boolean negation, which does not apply to `I`)
 
 #### Scenario: Boundary arms are interval terms
 - **GIVEN**
   ```qb
-  enum Circle { Base, Loop(i: I) { ~i => Base, i => Base } }
+  inductive Circle where
+    | base
+    | loop (i : I) [~i => base, i => base]
   ```
 - **WHEN** the file is checked
-- **THEN** `Loop` is a path constructor with boundary `Base` at `i0` and `i1`
-- **AND** the old face syntax `i == i0 => Base` is rejected with an error that shows the interval-term form
+- **THEN** `loop` is a path constructor with boundary `base` at `i0` and `i1`
+- **AND** the old face syntax `i == i0 => base` is rejected with an error that shows the interval-term form
 
 ### Requirement: Holes
 The surface SHALL provide two kinds of hole: `_`, which the elaborator must solve by unification (an unsolved `_` is an error), and `?name`, a named goal that is never an error by itself: the checker reports its expected type and local context and keeps checking the rest of the file.
 
 #### Scenario: Named hole reports its goal
-- **GIVEN** `theorem plus_zero(n: Nat) -> n + 0 == n { ?goal }`
+- **GIVEN** `theorem plus_zero (n : Nat) : n + 0 = n := ?goal`
 - **WHEN** `qb check` runs
-- **THEN** it reports goal `?goal : n + 0 == n` with context `n : Nat`
+- **THEN** it reports goal `?goal : n + 0 = n` with context `n : Nat`
 - **AND** continues to check later declarations in the file
 - **AND** exits with a status that marks the file as incomplete, not as ill-typed

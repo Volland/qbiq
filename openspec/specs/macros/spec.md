@@ -1,7 +1,7 @@
 # macros Specification
 
 ## Purpose
-Qbiq is homoiconic in the way Lean 4 is: every parse produces a `Syntax` tree that is ordinary Qbiq data, the grammar is extensible by syntax categories and `syntax` declarations, and macros are Qbiq programs that rewrite `Syntax` under hygiene. Metaprograms run in two tiers of algebraic effects handled by the elaborator: `Macro` (syntax only) and `Elab` (types and metavariables), with `Tactic` built on `Elab`. The convenience syntax of `std` (`if`, `&&`, comparisons, records, `?`, `for`) is defined here as `Macro`-tier macros, so the kernel never sees it. The macro system, user syntax and `std` sugar are delivered in milestone M4b; the `Elab` tier with M9. It realizes ADR 0028 (homoiconic extensible grammar), ADR 0029 (Macro and Elab tiers) and ADR 0030 (sugar lives in std), and ports Ullrich and de Moura, *Beyond Notations* (IJCAR 2020).
+Qbiq is homoiconic in the way Lean 4 is: every parse produces a `Syntax` tree that is ordinary Qbiq data, the grammar is extensible by syntax categories and `syntax` declarations, and macros are Qbiq programs that rewrite `Syntax` under hygiene. Metaprograms run in three row-composed tiers of algebraic effects handled by the elaborator: `Macro` (syntax only), `Elab` (added alongside `Macro` for types, environment lookup and metavariables), and `Tactic` (added alongside `Elab` and `Macro` for goals). The syntactic conveniences of `std` (`if`, `&&`, comparisons, `structure`, `?`, `for`, list literals) are `Macro`-tier macros delivered in M4b, while type-directed `std` conveniences (`{ f := v }`, `{ s with f := v }`) are `Elab`-tier rules delivered in M9; the kernel never sees either. It realizes ADR 0028 (homoiconic extensible grammar), ADR 0029 (Macro and Elab tiers) and ADR 0030 (sugar lives in std), and ports Ullrich and de Moura, *Beyond Notations* (IJCAR 2020).
 
 ## Requirements
 
@@ -48,7 +48,7 @@ Macro expansion SHALL be hygienic by macro scopes: each expansion step SHALL tag
 - **THEN** the result is `12`: the macro's `tmp` and the user's `tmp` are different variables
 
 ### Requirement: Macro and Elab tiers
-Metaprograms SHALL run in algebraic effects that the elaborator handles. `Macro` SHALL offer fresh macro scopes, the current position and failure, and nothing that inspects types; a `macro_rules` alternative SHALL have row `{Macro, Div, Exn MacroError}`. `Elab` SHALL extend `Macro` with `elab`, `infer`, `whnf`, `unify`, `new_meta`, `assign` and `instantiate_metas`; an `elab_rules : term` alternative SHALL have row `{Elab, Div, Exn ElabError}` and return a reflected `Term`. `Tactic` SHALL extend `Elab` (see the `tactics` capability). No tier SHALL allow `IO`. Every core term any tier produces SHALL be re-checked by the kernel.
+Metaprograms SHALL run in ordinary algebraic effects composed by rows and handled by the elaborator (there is no separate effect-inheritance mechanism). `Macro` SHALL offer fresh macro scopes, the current position and failure, and nothing that inspects types; a `macro_rules` alternative SHALL have row `{Macro, Div, Exn MacroError}`. `Elab` SHALL offer `elab`, `infer`, `whnf`, `unify`, `lookup_decl`, `new_meta_in`, `assign` and `instantiate_metas`; an `elab_rules : term` alternative SHALL receive the syntax and `expected : Option Term`, run with row `{Elab, Macro, Div, Exn ElabError}` and return a reflected `Term`. `Tactic` SHALL be composed on top as `{Tactic, Elab, Macro, Div, Exn TacticError}` (see the `tactics` capability), so any row-polymorphic helper over `{Macro | e}` or `{Elab, Macro | e}` works in higher tiers automatically. No tier SHALL allow `IO`. Every core term any tier produces SHALL be re-checked by the kernel.
 
 #### Scenario: Macro cannot see types
 - **WHEN** a `macro_rules` alternative calls `infer`
@@ -68,15 +68,19 @@ Macro expansion, `elab_rules` and tactics SHALL share one fuel limit counted in 
 - **THEN** it reports "macro expansion exceeded 512 nested steps" at `loop!` and checks the rest of the file
 
 ### Requirement: Std sugar
-`std` SHALL define the following as `Macro`-tier syntax, each with exactly one spelling and an unexpander so that diagnostics print it back:
+`std` SHALL define the following as `Macro`-tier syntax (milestone M4b), each with exactly one spelling and an unexpander so that diagnostics print it back:
 - `if c then a else b`, short-circuit `a && b` and `a || b`, and `!b`, expanding to `match` on `Bool`;
 - `==`, `!=`, `<`, `<=`, `>`, `>=`, binary `-`, `/` and `%`, expanding to calls by name (`beq`, `bne`, `lt`, `le`, `gt`, `ge`, `sub`, `div`, `mod`), which instances resolve;
-- `structure S binders where field : T …`, expanding to a one-constructor `inductive` with named fields; the instance `{ f := v, … }`; and the update `{ s with f := v }`, expanding to the constructor applied to the new and the projected old fields;
+- `structure S binders where field : T …`, expanding to a one-constructor `inductive` with named fields;
 - `e?`, expanding to `match e with | ok x => x | err r => absurd (Exn.raise r)`;
 - `for x in xs do body`, expanding to `for_each xs (fun x => body)`, a recursive `std` function;
-- list literals `[a, b, c]`, expanding to `cons` chains.
+- list literals `[a, b, c]` (and `[]` for `nil`), expanding to `cons` chains.
 
-`std` SHALL also define the teaching-error macros for `while`, `loop`, `mut`, `lazy`, `force`, `codata` and `Ref` (see surface-syntax, Teaching errors for cut features).
+`std` SHALL define the following type-directed record forms as `Elab`-tier `elab_rules : term` syntax (milestone M9), using `expected` / `infer` and `lookup_decl`, because resolving the constructor and field order requires type information:
+- the record literal `{ f := v, … }`, elaborating to the expected record type's constructor;
+- the record update `{ s with f := v }`, elaborating to the constructor applied to the updated and projected fields of `s`.
+
+`std` SHALL also define the `Macro`-tier teaching-error macros for `while`, `loop`, `mut`, `lazy`, `force`, `codata`, `Ref`, and fixed-width and float type names (see surface-syntax, Teaching errors for cut features).
 
 #### Scenario: If expands to match
 - **WHEN** `qb expand` is run on `def max (a b : Nat) : Nat := if a < b then b else a`

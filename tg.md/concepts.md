@@ -53,9 +53,9 @@ A type in `Outer u`, the outer, non-Kan level of two-level type theory. It holds
 
 The set of effects a computation may perform, written `Eff {State Nat, Exn String | e} A`. Rows are terms of the built-in sort `Row`, compared by normal form with Koka's scoped-label semantics.
 
-Swapping two different labels gives the same row; duplicate labels keep their order; an optional tail is a row variable or meta. Rows are quantified only in prenex position, at the definition level, never by a core Π. A missing `/ ε` means the empty row: pure and total.
+Swapping two different labels gives the same row; duplicate labels keep their order; an optional tail is a row variable or meta. Rows are quantified only in prenex position, at the definition level, never by a core Π. An omitted `Eff` means the empty row: pure and total.
 
-A row variable has a kind: `Row` ranges over every row, `TypeRow` only over rows of user effects. The kind decides whether `Eff e A` is fibrant ([[adr:0023]]).
+A row variable has a level-indexed kind: `Row u` (bare `Row` = `Row 0`) ranges over every row of level at most `u`, and `TypeRow u` (bare `TypeRow` = `TypeRow 0`) only over rows of user effects. The kind and level decide the sort of `Eff e A` ([[adr:0023]]).
 
 <example>
 
@@ -113,7 +113,7 @@ The surface writes the core type directly, `A -> Eff {ε} B`; v0.2 called it `Co
 
 ## Handler
 
-A `handle c { op(x) => …, return v => … }` expression: a deep fold over a computation tree that removes one label from the row. `resume` is the first-class, multi-shot continuation.
+A `handle c with | E.op x => …, | return v => …` expression: a deep fold over a computation tree that removes one label from the row. `resume` is the first-class, multi-shot continuation.
 
 Because computations are data, a fully handled computation with an empty residual row is a pure value and may appear in proofs (T7). There is one kind of operation; tail-resumptive handling is an optimisation the compiler finds, not a keyword.
 
@@ -122,7 +122,7 @@ Because computations are data, a fully handled computation with an empty residua
 
 ## Delay step
 
-The `Div.later ()` operation that the elaborator inserts before every recursive call the termination checker does not accept, and before every step of a `Div` loop.
+The `Div.later ()` operation that the elaborator wraps around the body entry of every non-structurally-terminating `Div` function.
 
 Because each such step is an operation node, the tree of a divergent function is productive, and weak-head evaluation stays total. Conversion and quotation never unfold a top-level definition inside a `later` continuation, so only the runtime driver, which runs the steps one by one, can diverge.
 
@@ -135,7 +135,7 @@ Because each such step is an operation node, the tree of a divergent function is
 
 The pre-type `I` with endpoints `i0`, `i1` and the De Morgan operations `/\`, `\/`, `~`. Interval terms are kept in disjunctive normal form over the literals `i` and `~i`.
 
-`I : Outer<0>`. It may not appear inside an operation signature, so interval values never become runtime data and can be erased later.
+`I : Outer 0`. It may not appear inside an operation signature, so interval values never become runtime data and can be erased later.
 
 - defines:: [[openspec:cubical#Interval and faces]]
 - defines:: [[adr:0014]]
@@ -163,7 +163,7 @@ The v0.1 syntax `i == i0` is gone; `=` is the path type and `==` is Boolean equa
 
 ## System
 
-A partial element given as face-indexed arms, `{ φ1 => u1, φ2 => u2 }`, that must agree where faces overlap. Systems appear in `hcomp`, in Glue and in HIT boundaries.
+A partial element given as face-indexed arms, `[phi1 => u1, phi2 => u2]`, that must agree where faces overlap. Systems appear in `hcomp`, in Glue and in HIT boundaries.
 
 - defines:: [[openspec:surface-syntax#Cubical syntax]]
 - defines:: [[openspec:cubical#Kan operations]]
@@ -179,7 +179,7 @@ Qbiq ports Cubical Agda's rule for every type former: Π, Σ, PathP, the univers
 
 ## Higher inductive type
 
-An `enum` whose constructors may take interval arguments with a boundary, such as `Circle`, `Trunc` or `Quot`. A match must cover every point and path constructor and agree with the boundaries.
+An `inductive` whose constructors may take interval arguments with a boundary, such as `Circle`, `Trunc` or `Quot`. A match must cover every point and path constructor and agree with the boundaries.
 
 - defines:: [[openspec:cubical#Higher inductive types]]
 - defines:: [[openspec:elaboration#Coverage]]
@@ -205,7 +205,7 @@ It is written as an implicit binder like any other (`{u : Level} {e : Row} {A : 
 
 ## Instance argument
 
-An implicit argument written `[m : Monoid A]` or `[Monoid A]`, solved by finding exactly one `instance` declaration in scope that fits. A class is an ordinary record type.
+An implicit argument written `[m : Monoid A]` or `[Monoid A]`, solved by finding exactly one fitting local `[C A]` binder or top-level `instance` declaration in scope. A class is an ordinary record type.
 
 Resolution is elaboration only; the kernel sees an explicit argument. Zero or several candidates is an error that lists them. There are no priorities and no backtracking.
 
@@ -281,9 +281,9 @@ An `elab_rules` elaborator is not a macro: it runs in the `Elab` tier, may read 
 
 ## Metaprogram tier
 
-One of the three effects in which the elaborator runs Qbiq code at check time: `Macro` (syntax and fresh names), `Elab` (adds types and metas) and `Tactic` (adds goals). Each extends the one before.
+One of the three row-composed effects in which the elaborator runs Qbiq code at check time: `Macro` (syntax and fresh names), `Elab` (types, environment lookup and metas) and `Tactic` (goals).
 
-All three share one fuel, counted in `Div.later` steps, and none allows `IO`. Every core term they produce is re-checked by the kernel.
+The tiers compose via ordinary rows (`{Macro, Div, Exn MacroError}`, `{Elab, Macro, Div, Exn ElabError}`, `{Tactic, Elab, Macro, Div, Exn TacticError}`), share one fuel counted in `Div.later` steps, and forbid `IO`. Every core term they produce is re-checked by the kernel.
 
 - defines:: [[openspec:macros#Macro and Elab tiers]]
 - defines:: [[openspec:macros#Metaprogram fuel]]

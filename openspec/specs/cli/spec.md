@@ -6,7 +6,7 @@ The `qb` command-line tool (crate `qb-cli`) and the user-facing output of the ch
 ## Requirements
 
 ### Requirement: Commands
-`qb` SHALL provide exactly five commands: `qb check <file.qb>…` type-checks files and reports diagnostics and goals; `qb run <file.qb>` checks the file and then runs its `main` with the runtime driver; `qb norm <file.qb> <expr>` checks the file and prints the normal form of `<expr>` in its scope; `qb expand <file.qb> [<decl>]` runs only `Macro`-tier expansion, with no type checking, and prints the result in built-in syntax (see Macro expansion); `qb server` runs the interactive server, speaking the Language Server Protocol over standard input and output plus Qbiq requests (see Interactive server). Exit status SHALL be 0 on success, 1 on errors, and 2 when the only problems are unsolved `?name` holes.
+`qb` SHALL provide exactly five commands: `qb check [--meta-fuel N] <file.qb>…` type-checks files and reports diagnostics and goals; `qb run [--meta-fuel N] <file.qb>` checks the file and then runs its `main` with the runtime driver; `qb norm [--meta-fuel N] <file.qb> <expr>` checks the file and prints the normal form of `<expr>` in its scope; `qb expand [--meta-fuel N] <file.qb> [<decl>]` runs only `Macro`-tier expansion, with no type checking, and prints the result in built-in syntax (see Macro expansion); `qb server` runs the interactive server, speaking the Language Server Protocol over standard input and output plus Qbiq requests (see Interactive server). Exit status SHALL be 0 on success, 1 on errors, and 2 when the only problems are unsolved `?name` holes.
 
 #### Scenario: Check reports success
 - **GIVEN** a well-typed file `ok.qb` with no holes
@@ -29,7 +29,7 @@ Every diagnostic SHALL show labelled source spans and print core types and terms
 - **THEN** the diagnostic prints it as `Eff {State Nat} (n + 0 = n)`
 
 ### Requirement: Golden tests
-The repository SHALL keep golden tests as `tests/golden/<name>.qb` with an expected `tests/golden/<name>.out` holding the standard output of `qb run`, the normal form from `qb norm`, the diagnostic text of `qb check`, or the expanded file from `qb expand`, selected by a header comment `-- golden: run | norm <expr> | check | expand`. The test runner SHALL compare output byte for byte and print a diff on mismatch.
+The repository SHALL keep golden tests as `tests/golden/<name>.qb` with an expected `tests/golden/<name>.out` holding the standard output of `qb run`, `qb norm` or `qb expand`, or the diagnostic and goal text written to standard error by `qb check`, selected by a header comment `-- golden: run | norm <expr> | check | expand`. The test runner SHALL compare output byte for byte and print a diff on mismatch.
 
 #### Scenario: Golden output matches
 - **GIVEN** `tests/golden/hello.qb` with header `-- golden: run` and `tests/golden/hello.out` containing `hello, world`

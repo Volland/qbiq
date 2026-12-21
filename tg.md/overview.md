@@ -9,7 +9,7 @@ Qbiq (files `.qb`, CLI `qb`) is a minimal, strict language with full dependent t
 
 Its surface is Lean 4-shaped, ASCII and homoiconic: code parses into `Syntax` trees that are ordinary data, and the grammar is extensible by macros.
 
-v0.2 replaces the "Kubik" v0.1 handover. It was settled in a design review on 2026-12-20, whose 23 decisions are ADRs 0002–0022. A second review the same day proposed ADRs 0023–0026, which close soundness and spec gaps. A syntax brainstorm then made v0.3: ADRs 0027–0031 replace the Rust-shaped surface with Lean 4-shaped ASCII syntax, make the language homoiconic with an extensible grammar, and move surface sugar into `std` as macros. Code in ADRs 0002–0022 still uses the old surface. Normative rules live in the OpenSpec capabilities; this file is the map that connects them. Where they differ, the capability wins.
+v0.2 replaces the "Kubik" v0.1 handover. It was settled in a design review on 2026-12-20, whose 23 decisions are ADRs 0002–0022. A second review the same day proposed ADRs 0023–0026, which close soundness and spec gaps. A syntax brainstorm then made v0.3: ADRs 0027–0031 replace the Rust-shaped surface with Lean 4-shaped ASCII syntax, make the language homoiconic with an extensible grammar, and move surface sugar into `std` as macros, and ADR 0032 assigns memory reclamation to the runtime. Code in ADRs 0002–0022 still uses the old surface. Normative rules live in the OpenSpec capabilities; this file is the map that connects them. Where they differ, the capability wins.
 
 ## Goals
 
@@ -67,7 +67,7 @@ A computation is data: `Eff ε A` is a free-monad family that computes on its ro
 
 **The computation family.** `Eff {} A ⟶ A`. A closed non-empty row gives `EffT ε A`, an ordinary parameterised inductive of `ret a` and `op a x k` trees whose address, argument and result fields are typed by the row families `Addr`, `Arg` and `Res`, so its Kan rules are the ported data rules ([[adr:0025]]). A row with a variable tail gives a stuck neutral, so the unifier postpones `Eff ?e X =?= T` until `?e` is solved, and `Eff e` is injective in `A`.
 
-**Row kinds.** A row parameter is `{e : Row}` (any row, so `Eff e A` is outer) or `{e : TypeRow}` (user effects only, so `Eff e A` is fibrant and may appear in paths). Programs write `Row`; theorems about effect-polymorphic code write `TypeRow` ([[adr:0023]]).
+**Row kinds.** A row parameter is `{e : Row u}` (any row of level at most `u`, so `Eff e A` is outer; bare `Row` = `Row 0`) or `{e : TypeRow u}` (user effects only, so `Eff e A` is fibrant when `A` is fibrant and may appear in paths; bare `TypeRow` = `TypeRow 0`). The level of `Eff ε A` is `max` of `A`'s level and `ε`'s level, preserving predicativity. Programs write `Row`; theorems about effect-polymorphic code write `TypeRow` ([[adr:0023]]).
 
 **Surface.** An effectful type is written `Eff {ε} A`, the core type under its own name, and a type without `Eff` is pure and total. Bodies are written in direct style and translated to ANF: every call is sequenced by `bind`, strictly left to right, and binds at a known empty row are reduced away before a definition is stored. Rows are unified at `match` joins, never subtyped.
 
@@ -141,7 +141,7 @@ One spelling per concept holds in the built-in grammar and in `std`; user librar
 
 | Built-in grammar | `std` sugar (macros) | Cut (see [[idioms]]) |
 |---|---|---|
-| `def`, `theorem`, `inductive`, `effect`, `instance`, `import`, `open`, `@[opaque]` | `structure`, `{ f := v }`, `{ s with f := v }` | `Heap`/`Ref`, `mut`, assignment |
+| `def`, `theorem`, `mutual`, `inductive`, `effect`, `instance`, `import`, `open`, `@[opaque]` | `structure` (`Macro`); `{ f := v }`, `{ s with f := v }` (`Elab`) | `Heap`/`Ref`, `mut`, assignment |
 | application `f a b`, binders `(x : A)`, `{A : Type}`, `[Add A]`, `f (A := Nat)` | `if c then a else b`, `&&`, `\|\|`, `!` | `while`, `loop` (write recursion) |
 | `fun x => e`, `let x := e`, `match … with`, `handle … with`, `resume` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `-`, `/`, `%` | `lazy`, `force`, `Lazy`, codata |
 | `=` (path type), `+`, `*` (by name), `/\ \/ ~` | `e?`, `for x in xs do …`, list literals `[a, b]` | machine integers, floats, `Char` |
@@ -150,7 +150,7 @@ One spelling per concept holds in the built-in grammar and in `std`; user librar
 
 The parser answers Rust and Unicode spellings with teaching errors; `std` macros answer the kernel cuts (`while`, `mut`, `lazy`, …).
 
-**Homoiconicity.** Every parse produces a `Syntax` tree, an ordinary `std` type that keeps comments and spacing, so unchanged code prints back exactly. `syntax` declarations extend the grammar's categories (`term`, `command`, `tactic`, …), and `macro_rules` give them meaning by rewriting `Syntax` under hygiene. Metaprograms run in two effect tiers handled by the elaborator: `Macro` (syntax only, so `qb expand` and tools can expand without types) and `Elab` (types and metas), with `Tactic` on top. Tools and AI agents reach syntax trees, goals and terms through `qb server`.
+**Homoiconicity.** Every parse produces a `Syntax` tree, an ordinary `std` type that keeps comments and spacing, so unchanged code prints back exactly. `syntax` declarations extend the grammar's categories (`term`, `command`, `tactic`, …), and `macro_rules` give them meaning by rewriting `Syntax` under hygiene. Metaprograms run in three row-composed effect tiers handled by the elaborator: `{Macro, Div, Exn MacroError}` (syntax only, so `qb expand` and tools can expand without types), `{Elab, Macro, Div, Exn ElabError}` (types, environment lookup and metas), and `{Tactic, Elab, Macro, Div, Exn TacticError}` (goals). Tools and AI agents reach syntax trees, goals and terms through `qb server`.
 
 ```qb
 syntax "if " term " then " term " else " term : term
@@ -178,9 +178,9 @@ def max (a b : Nat) : Nat := if a < b then b else a
 
 `qb-elab` turns surface syntax into the core, following elaboration-zoo: bidirectional checking, metas with pattern unification, implicit insertion, and the effect translation. All checking happens on the core.
 
-Interval constraints are solved only syntactically after normalisation; anything else is reported, never guessed. Pattern matching uses proof-relevant (Cockx–Devriese) unification with no deletion rule. Termination is lexicographic structural recursion, with path-constructor arguments as subterms and mutual groups through a tag; a function that fails it needs `Eff {Div}` in its result type. Top-level definitions must be annotated.
+Interval constraints are solved only syntactically after normalisation; anything else is reported, never guessed. Pattern matching uses proof-relevant (Cockx–Devriese) unification with no deletion rule. Termination is lexicographic structural recursion, with path-constructor arguments as subterms and `mutual` blocks through a tag; a function that fails it needs immediate `Eff {Div}` in its result type, with its body entry wrapped in `Div.later ()`. Top-level definitions must be annotated.
 
-Instance arguments `[Add A]` (M8) are solved by the unique fitting `instance` in scope. They exist only in elaboration: the kernel sees explicit arguments.
+Instance arguments `[Add A]` (M8) are solved by the unique fitting candidate in scope (local `[C A]` binders or top-level `instance` declarations). They exist only in elaboration: the kernel sees explicit arguments.
 
 - defines:: [[concepts#Instance argument]]
 - defines:: [[openspec:elaboration#Without-K pattern matching]]
@@ -194,7 +194,7 @@ Proofs are ordinary pure, total functions; `theorem` declares a `def` that must 
 
 Proofs stay transparent by default, because cubical proofs must compute (`ua` unfolds). `@[opaque]` is an opt-in for performance.
 
-**Tactics** are Qbiq programs. `by` opens a layout block of tactic syntax; each step is `std` syntax that expands to a function with row `{Tactic, Div, Exn TacticError}`, which the elaborator handles during elaboration. `Tactic` extends `Elab`, which extends `Macro`. Failure is `Exn`, backtracking is multi-shot `resume`, and repetition is recursion. Tactics see full reflection: a locally nameless `Term` (`bvar`, `fvar`, `meta`) that mirrors the core, and homoiconic `Syntax` built with quotations and `$x` splicing. The handler offers `elab`, `assign`, `instantiate_metas`, `open_binder` and `close_binder`, and enforces a fuel limit. Every term a tactic produces is re-checked by the kernel.
+**Tactics** are Qbiq programs. `by` opens a layout block of tactic syntax; each step is `std` syntax that expands to a function with row `{Tactic, Elab, Macro, Div, Exn TacticError}`, which the elaborator handles during elaboration. Failure is `Exn`, backtracking is multi-shot `resume`, and repetition is recursion. Tactics see full reflection: a locally nameless `Term` (`bvar`, `fvar`, `meta`) that mirrors the core, and homoiconic `Syntax` built with quotations and `$x` splicing. The handlers offer `elab`, `lookup_decl`, `new_meta_in`, `assign`, `instantiate_metas`, `set_goals`, `open_binder` and `close_binder`, and enforce a shared fuel limit. Every term a tactic produces is re-checked by the kernel.
 
 ```qb
 theorem plus_zero (n : Nat) : n + 0 = n := by

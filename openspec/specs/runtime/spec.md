@@ -1,7 +1,7 @@
 # runtime Specification
 
 ## Purpose
-The `qb-rt` runtime driver that runs Qbiq programs: a loop over a computation tree produced by the core evaluator, which performs the only three primitive operations (`IO.print`, `IO.read_line`, `Div.later`) and continues. User effects are already eliminated by handlers in the evaluator, so the driver is small and the only place where a program can diverge. It is delivered in milestone M4 and benchmarked in M10. It realizes ADR 0008 (`Div` as a delay operation; the evaluator is total) ADR 0017 (no `Heap` and no `Ref`) and ADR 0032 (memory belongs to the runtime: reference counting, freed as the driver steps), and shares one evaluator with the checker so that runtime transport is correct by construction. Its examples use the Lean-shaped ASCII syntax of ADR 0027, built-in forms only.
+The `qb-rt` runtime driver that runs Qbiq programs: a loop over a computation tree produced by the core evaluator, which performs the only three primitive operations (`IO.print`, `IO.read_line`, `Div.later`) and continues. User effects are already eliminated by handlers in the evaluator, so the driver is small and the only place where a program can diverge. It is delivered in milestone M4 and benchmarked in M10. It realizes ADR 0008 (`Div` as a delay operation; the evaluator is total), ADR 0017 (no `Heap` and no `Ref`) and ADR 0032 (memory belongs to the runtime: reference counting, freed as the driver steps), and shares one evaluator with the checker so that runtime transport is correct by construction. Its examples use the Lean-shaped ASCII syntax of ADR 0027, built-in forms only.
 
 ## Requirements
 
@@ -39,7 +39,7 @@ A runnable file SHALL define `def main () : Eff ε Unit` where `ε` is a sub-row
 - **THEN** it is rejected with "`main` may only use `IO` and `Div`; handle `State Nat` inside `main`"
 
 ### Requirement: Divergence only in the driver
-Every non-structural recursive call (in a function with `Div` in its row) SHALL be preceded by a `Div.later ()` node, so the evaluator always reaches a node in finitely many steps and only the driver loop can run forever. The driver SHALL handle `later` inline without allocating beyond the node itself. The driver is the only consumer that forces `later` continuations; the evaluator and conversion never do.
+Every function in a non-structurally-terminating group SHALL have immediate return type `Eff ε R` with `Div` in `ε` and its body entry wrapped in a `Div.later ()` node, so every call (direct, mutual or higher-order) reaches a node in weak-head normal form in finitely many steps and only the driver loop can run forever. The driver SHALL handle `later` inline without allocating beyond the node itself. The driver is the only consumer that forces `later` continuations; the evaluator and conversion never do.
 
 #### Scenario: Collatz runs as delay steps
 - **GIVEN**

@@ -202,7 +202,7 @@ def pick (wanted : Bool) : Nat :=
 
 ## Records as single-constructor enums
 
-A record is a one-constructor `inductive` with named fields. `std`'s `structure` writes it for you, with `{ f := v }` to build and `{ s with f := v }` to update. Projections are generated, and Σ-style η holds, so dependent records work.
+A record is a non-recursive one-constructor `inductive` with named fields. `std`'s `structure` writes it for you, and `Elab` syntax adds `{ f := v }` and `{ s with f := v }`. Projections and η hold, so dependent records work.
 
 <example>
 
@@ -253,7 +253,7 @@ Overloading is a record type plus `instance` declarations, requested with an ins
 structure Add (A : Type) where
   add : A -> A -> A
 
-instance add_nat : Add Nat := { add := nat_add }
+instance add_nat : Add Nat := Add.mk nat_add   -- or `{ add := nat_add }` in M9+
 
 def double {A : Type} [Add A] (x : A) : A := x + x
 ```
@@ -384,7 +384,7 @@ def take {A : Type} (k : Nat) (s : Nat -> A) : List A := …
 
 When a function is total but not structurally recursive, make it structural: add a lexicographic argument, recurse on a fuel `Nat`, or restructure. Otherwise give it `Eff {Div}` in its result type.
 
-Only lexicographic structural recursion is checked; there is no size-change analysis. Mutual function groups are accepted with a tag component.
+Only lexicographic structural recursion is checked; there is no size-change analysis. Mutual function groups are declared in a `mutual` block and checked with a tag component.
 
 <example>
 

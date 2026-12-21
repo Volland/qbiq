@@ -16,7 +16,7 @@ The elaborator SHALL check terms against expected types and infer the rest, in t
 ### Requirement: Implicit arguments
 Parameters in implicit binders `{A : Type}` SHALL be implicit: at each use the elaborator inserts a fresh metavariable for each, solved by unification. They MAY be given explicitly by name, `f (A := Nat)`, in any order and alongside the explicit arguments; level and row parameters are given by name in the same way, `f (u := 1)` and `f (e := {IO})`. There SHALL be no turbofish and no positional form for implicit arguments.
 
-#### Scenario: Turbofish supplies implicits
+#### Scenario: Named arguments supply implicits
 - **GIVEN** `def replicate {A : Type} (n : Nat) (a : A) : List A`
 - **WHEN** `replicate (A := Bool) 2 true` is checked
 - **THEN** it elaborates to `replicate Bool 2 true` with no metavariables left
@@ -57,7 +57,7 @@ Every `match` SHALL cover all constructors of the scrutinee's type: for a higher
 - **THEN** it is rejected with "missing clause for path constructor `loop i`"
 
 ### Requirement: Lexicographic structural termination
-A definition without `Div` in its row SHALL be accepted only if every recursive call makes a tuple of its arguments smaller in lexicographic order, where smaller means a strict subterm from pattern matching. Path-constructor arguments and the base and tubes of generated `hcomp` clauses count as subterms. Failure SHALL give a teaching error suggesting `Eff {Div}` in the result type. Size-change termination is out of scope for v1.
+A definition without `Div` immediately in its return row SHALL be accepted only if every recursive reference to a definition in its mutual group is a fully applied call whose arguments are strictly smaller in lexicographic order, where smaller means a strict subterm from pattern matching (an unapplied or higher-order self-reference fails structural termination). Path-constructor arguments and the base and tubes of generated `hcomp` clauses count as subterms. Failure SHALL give a teaching error suggesting `Eff {Div}` in the result type. A definition (or mutual group) that fails structural termination SHALL be accepted only when every function in the group has an immediate return type `Eff ε R` (not behind another `->` arrow) with `Div` explicitly present in `ε`; the elaborator SHALL wrap the body entry of each such function with `Div.later ()`, so indirect and higher-order recursion also yields a delay step in weak-head normal form. Size-change termination is out of scope for v1.
 
 #### Scenario: Ackermann is accepted
 - **GIVEN**
@@ -74,18 +74,28 @@ A definition without `Div` in its row SHALL be accepted only if every recursive 
 #### Scenario: Non-structural recursion needs Div
 - **WHEN** `def collatz (n : Nat) : Nat := … collatz (next n) …` is checked with no `Eff` in its result type
 - **THEN** it is rejected: "cannot show termination; add `Eff {Div}` to the result type or recurse on a structurally smaller argument" and names the idiom "Termination without Div"
-- **AND** with result type `Eff {Div} Nat` the definition is accepted and each non-structural call is preceded by `Div.later ()`
+- **AND** with immediate result type `Eff {Div} Nat` the definition is accepted and its body entry is wrapped with `Div.later ()`
+
+#### Scenario: Higher-order Div recursion terminates in WHNF
+- **GIVEN**
+  ```qb
+  def apply_self (f : Nat -> Eff {Div} Nat) (n : Nat) : Eff {Div} Nat := f n
+  def loop (n : Nat) : Eff {Div} Nat := apply_self loop n
+  ```
+- **WHEN** `qb norm` evaluates `loop 0`
+- **THEN** it terminates immediately at `op Div.later () k` instead of diverging in weak-head evaluation
+- **AND** a curried non-structural definition `def sneaky (b : Bool) : Nat -> Eff {Div} Nat := sneaky b` is rejected because `Div` is not in its immediate return type
 
 ### Requirement: Mutual function groups
-Functions that refer to each other SHALL be checked together as one group. Termination SHALL treat the group as a single function with an extra tag argument as the first lexicographic component. Mutually inductive types SHALL be rejected in v1.
+Mutually recursive functions SHALL be declared together in a single `mutual` block command (matching top-down sequential command elaboration) and checked together as one group. Termination SHALL treat the group as a single function with an extra tag argument as the first lexicographic component; if the group fails structural termination, every function in it SHALL have immediate return type `Eff ε R` with `Div` explicitly in `ε` and its body entry wrapped in `Div.later ()`. Mutually inductive types SHALL be rejected in v1.
 
 #### Scenario: Even and odd are accepted
-- **GIVEN** `def even (n : Nat) : Bool` calling `odd k` on `succ k` and `def odd (n : Nat) : Bool` calling `even k` on `succ k`
+- **GIVEN** a `mutual` block declaring `def even (n : Nat) : Bool` calling `odd k` on `succ k` and `def odd (n : Nat) : Bool` calling `even k` on `succ k`
 - **WHEN** `qb check` runs
 - **THEN** both are accepted as total
 
 ### Requirement: Effect translation
-Direct-style bodies SHALL be translated to `Eff` core by a uniform ANF translation that sequences every call and operation with `bind`, strictly left to right (the function before its arguments, arguments and fields in order). The same translation SHALL apply to the operation and `return` clause bodies of `handle` (see effects, Deep handlers). Once a definition's rows are solved, a simplification pass SHALL reduce every `bind` at a known empty row before the term is stored. A pure function passed where an effectful one is expected SHALL be wrapped as `fun x => ret (f x)`.
+Direct-style bodies SHALL be translated to `Eff` core by a uniform ANF translation that sequences every call and operation with `bind`, strictly left to right (the function before its arguments, arguments and fields in order). ANF SHALL NOT hoist computations out from under a `fun` binder or out of `match` or `handle` arms: a lambda is a pure value whose body is translated at its own codomain row, and a `match` evaluates only its scrutinee before branching (so `&&` and `||` short-circuit). For a dependent application `f e1 e2`, the value bound from `e1` MAY appear in the type of `e2` while the overall result type obeys value-only dependency. The same translation SHALL apply to the operation and `return` clause bodies of `handle` (see effects, Deep handlers). Once a definition's rows are solved, a simplification pass SHALL reduce every `bind` at a known empty row before the term is stored. A pure function passed where an effectful one is expected SHALL be wrapped as `fun x => ret (f x)` (recursively across curried arrows when checked against a multi-argument effectful function type).
 
 #### Scenario: Arguments run left to right
 - **GIVEN** a `State Nat` computation `pair (tick ()) (tick ())` where `tick` returns the current counter and increments it
@@ -104,7 +114,7 @@ Where control flow joins (the arms of a `match`, the clauses of a handler), the 
 - **THEN** both arms have type `Eff {State Nat} Nat` and the `false` arm is `ret 0`
 
 ### Requirement: Instance arguments
-In milestone M8 the elaborator SHALL support instance-implicit parameters, written `[m : Monoid A]` or `[Monoid A]`, whose candidates are `instance` declarations of record type. An instance argument SHALL be solved only when exactly one candidate fits, possibly after solving that candidate's own instance arguments; otherwise it is an error listing the candidates. There SHALL be no priorities, backtracking or default instances, and the kernel never sees instances.
+In milestone M8 the elaborator SHALL support instance-implicit parameters, written `[m : Monoid A]` or `[Monoid A]`, whose candidates are both local variables bound by instance binders in the current context and top-level `instance` declarations of record type in scope. An instance argument SHALL be solved only when exactly one candidate fits, possibly after solving that candidate's own instance arguments within a fixed search-depth bound (to reject cyclic instances); otherwise it is an error listing the candidates. There SHALL be no priorities, backtracking or default instances, and the kernel never sees instances.
 
 #### Scenario: Plus resolves at Nat and Int
 - **GIVEN** canonical theorem T10:

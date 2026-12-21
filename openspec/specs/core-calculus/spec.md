@@ -6,7 +6,7 @@ The core calculus that `qb-core` checks and evaluates: universes, Π and Σ, par
 ## Requirements
 
 ### Requirement: Two-level universes
-The core SHALL have two universe hierarchies: fibrant `Type u`, whose types are Kan, and non-Kan `Outer u`, the outer level of two-level type theory. `Type u ⊆ Outer u` by implicit coercion, `Type u : Type (u+1)` and `Outer u : Outer (u+1)`. There SHALL be no `Outer : Outer` and no `Type : Type`. `Path`, `PathP`, `transp`, `hcomp` and `Glue` SHALL only be formed over fibrant types.
+The core SHALL have two universe hierarchies: fibrant `Type u`, whose types are Kan, and non-Kan `Outer u`, the outer level of two-level type theory. `Type u ⊆ Outer u` by implicit coercion, `Type u : Type (u+1)` and `Outer u : Outer (u+1)`. There SHALL be no `Outer : Outer` and no `Type : Type`. `(x : A) -> B` and `(x : A ** B)` SHALL have sort `Type (max u v)` when both `A : Type u` and `B : Type v` are fibrant, and `Outer (max u v)` when either part is in `Outer`. `Path`, `PathP`, `transp`, `hcomp` and `Glue` SHALL only be formed over fibrant types.
 
 #### Scenario: Fibrant type used as outer
 - **GIVEN** `def f (x : Nat) : Outer 0 := Nat`
@@ -25,10 +25,10 @@ The core SHALL have two universe hierarchies: fibrant `Type u`, whose types are 
 #### Scenario: Function sort follows its parts
 - **WHEN** the sort of `(x : A) -> B` is computed for `A : Type 0` and `B : Type 1`
 - **THEN** it is `Type 1`
-- **AND** with `A = I` it is `Outer 1`; the same rule holds for Σ
+- **AND** with `A = I` (or `B = Eff {IO} Unit : Outer 0`) it is `Outer 1` (or `Outer 0` for `Nat -> Eff {IO} Unit`); the same rule holds for Σ
 
 ### Requirement: Prenex universe levels
-Universe levels SHALL be prenex schema parameters of a definition, written as implicit binders like any other implicit (`{u : Level} {A : Type u}`). The core SHALL have no `Level` type, no Π over levels and no `Typeω`. Each use of a level-polymorphic definition SHALL instantiate its levels; level constraints (`max`, `+1`) SHALL be solved by a dedicated level solver. There SHALL be no cumulativity: `Type 0` is not a subtype of `Type 1`; lifting is explicit with `Lift A`.
+Universe levels SHALL be prenex schema parameters of a definition, written as implicit binders like any other implicit (`{u : Level} {A : Type u}`). Level expressions SHALL consist of `0`, level variables `u`, successor `u + 1` and maximum `max u v`. The core SHALL have no `Level` type, no Π over levels and no `Typeω`. Each use of a level-polymorphic definition SHALL instantiate its levels; level constraints (`max`, `+1`) SHALL be solved by a dedicated level solver. There SHALL be no cumulativity: `Type 0` is not a subtype of `Type 1`; lifting is explicit with `std`'s `Lift` record (`inductive Lift {u v : Level} (A : Type u) : Type (max u v) where | up (lower : A)`).
 
 #### Scenario: Univalence used at two levels
 - **GIVEN** `def ua {u : Level} {A B : Type u} (e : Equiv A B) : A = B`
@@ -48,7 +48,7 @@ Every inductive type, fibrant or outer, and every effect signature SHALL pass a 
 - **THEN** it is rejected with "`Bad` occurs negatively in the field of `mk_bad`"
 
 ### Requirement: Parameterised inductive types
-The core SHALL support inductive types with uniform parameters, positional or named fields, path constructors with boundaries (milestone M7) and recursive families defined by recursion on a value (for example `Vect A n` defined by matching on `n`). A single-constructor `inductive` with named fields SHALL get one projection per field and η (`x ≡ C.mk x.a …`). Indexed inductive families (constructors whose result type has non-uniform indices) SHALL be rejected until milestone v1.1.
+The core SHALL support inductive types with uniform parameters, optional explicit result sort annotations (`: Type u` or `: Outer u`, where `u` is at least the maximum level of every constructor field), positional or named fields, path constructors with boundaries (milestone M7) and recursive families defined by recursion on a value (for example `Vect A n` defined by matching on `n`). A **non-recursive** single-constructor `inductive` without path constructors (a record, including 0-field records such as `Unit`) SHALL get one projection per named field and η (`x ≡ C.mk x.a …`); recursive single-constructor inductive types and HITs SHALL NOT get η. Indexed inductive families (constructors whose result type has non-uniform indices) SHALL be rejected until milestone v1.1.
 
 #### Scenario: Named field projection
 - **GIVEN** `inductive Pair (A : Type) (B : Type) where | mk (fst : A) (snd : B)`
@@ -56,12 +56,17 @@ The core SHALL support inductive types with uniform parameters, positional or na
 - **THEN** it has type `Nat`
 - **AND** `Pair.mk p.fst p.snd` is convertible with `p`
 
+#### Scenario: Recursive single-constructor inductive has no eta
+- **GIVEN** `inductive StreamBox (A : Type) where | mk (head : A) (tail : StreamBox A)`
+- **WHEN** conversion compares two variables `x` and `y` of type `StreamBox Nat`
+- **THEN** conversion terminates and reports them not convertible, without attempting η-expansion
+
 #### Scenario: Indexed enum is rejected before v1.1
 - **WHEN** `inductive Vect (A : Type) : Nat -> Type where | nil : Vect A 0 | cons {m : Nat} (x : A) (xs : Vect A m) : Vect A (m + 1)` is checked
 - **THEN** it is rejected with "indexed families arrive in v1.1; define `Vect` by recursion on `n`" and the recursive definition is shown
 
 ### Requirement: Builtin data
-`Nat`, `Int`, `Bool`, `List`, `Option`, `Void` and `Unit` SHALL be ordinary inductive types defined in `std`, with no kernel support: `inductive Nat where | zero | succ (n : Nat)` and `inductive Int where | pos (n : Nat) | negsuc (n : Nat)`. A natural-number literal `n` SHALL be sugar for `n` applications of `succ` to `zero` and be unary in memory. There SHALL be no fixed-width integer, float or character types in v1.
+`Nat`, `Int`, `Bool`, `List`, `Option`, `Void` and `Unit` SHALL be ordinary inductive types defined in `std`, with no bespoke kernel typing or Kan rules: `inductive Nat where | zero | succ (n : Nat)` and `inductive Int where | pos (n : Nat) | negsuc (n : Nat)`. The kernel SHALL recognize `Unit`, `Bool`, `Nat` and `List` only through canonical builtin bindings (as in Agda's `BUILTIN` bindings) so that `String` primitives, primitive effects (`IO`, `Div`) and decimal literals can construct and inspect their constructors. A natural-number literal `n` SHALL be sugar for `n` applications of `succ` to `zero` and be unary in memory. There SHALL be no fixed-width integer, float or character types in v1.
 
 #### Scenario: Nat literal is a successor chain
 - **WHEN** `qb norm` normalises `3`
@@ -89,14 +94,14 @@ The core SHALL support inductive types with uniform parameters, positional or na
 - **AND** `hcomp s [i => fun j => p j]` with `p` a path variable reduces to `from_codes` of a neutral `hcomp` at `List Nat`, and is never stuck on a closed term
 
 ### Requirement: Conversion by normalisation
-Definitional equality SHALL be decided by normalisation by evaluation (de Bruijn indices in terms, levels in values) with η for functions, Σ and named-field records, paths and `Unit`. Conversion MAY unfold any definition, fibrant or outer, except those marked `@[opaque]`. Conversion and quotation SHALL NOT unfold top-level definitions inside the continuation of a `Div.later` node (see Evaluator totality).
+Definitional equality SHALL be decided by normalisation by evaluation (de Bruijn indices in terms, levels in values) with η for functions, Σ, non-recursive single-constructor records (which includes 0-field `Unit`) and paths. Conversion MAY unfold any definition, fibrant or outer, except those marked `@[opaque]`. Conversion and quotation SHALL NOT unfold top-level definitions inside the continuation of a `Div.later` node (see Evaluator totality).
 
 #### Scenario: Eta for functions, pairs and paths
 - **WHEN** conversion compares `f` with `fun x => f x`, `p` with `(p.1, p.2)`, and a path `q` with `fun i => q i`
 - **THEN** each pair is convertible
 
 ### Requirement: Evaluator totality
-Evaluation to weak-head normal form SHALL terminate on every well-typed term. Full normal forms of computations with `Div` in their row may be infinite and SHALL never be computed: conversion, quotation and `qb norm` SHALL NOT unfold any top-level definition inside the continuation of a `Div.later` node, and two `later` nodes SHALL be convertible exactly when their continuations, applied to a fresh variable, are convertible by this δ-free comparison (applied again to any `later` node reached inside). The result SHALL NOT depend on whether the node came from a fused `bind`. Every source of non-termination SHALL be an operation node of a primitive effect (`Div.later`, `IO`), which only the `qb-rt` driver (or the elaborator's tactic driver) interprets. The type checker SHALL therefore never diverge because of user code; only an explicit driver loop can.
+Evaluation to weak-head normal form SHALL terminate on every well-typed term. Full normal forms of computations with `Div` in their row may be infinite and SHALL never be computed: conversion, quotation and `qb norm` SHALL NOT unfold any top-level definition inside the continuation of a `Div.later` node, and two `later` nodes SHALL be convertible exactly when their continuations, applied to a fresh variable, are convertible by this δ-free comparison (where β, η, Kan and core `bind`/`handle` reductions still apply, and the same δ-free rule applies to any `later` node reached inside). The result SHALL NOT depend on whether the node came from a fused `bind`. Every source of non-termination SHALL be an operation node of a primitive effect (`Div.later`, `IO`), which only the `qb-rt` driver (or the elaborator's tactic driver) interprets. The type checker SHALL therefore never diverge because of user code; only an explicit driver loop can.
 
 #### Scenario: Divergent definition evaluates to a finite tree
 - **GIVEN** `def spin (n : Nat) : Eff {Div} Nat := spin n`

@@ -23,7 +23,7 @@ Minimal core with taught idioms: smaller kernel, fewer Kan rules, one way to wri
 - shapes:: [[openspec:macros#Std sugar]] {note: "sugar lives in std, not in the language"}
 - shapes:: [[openspec:core-calculus#Builtin data]]
 - shapes:: [[openspec:effects#Primitive effects]]
-- shapes:: [[openspec:cli#Commands]] {note: "check, run, norm only; the REPL is cut"}
+- shapes:: [[openspec:cli#Commands]] {note: "check, run, norm, expand, server; no REPL"}
 
 </option>
 
@@ -85,7 +85,7 @@ Rust and Unicode spellings are recognised by the parser, and cut keywords (`whil
 
 <option id="silent-cut" outcome="rejected">
 
-Drop the keywords entirely: `if` becomes an unknown identifier and the error says nothing useful.
+Drop the keywords entirely: `while` becomes an unknown identifier and the error says nothing useful.
 
 </option>
 

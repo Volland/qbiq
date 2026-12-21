@@ -6,7 +6,7 @@ The cubical layer of Qbiq: the De Morgan interval and faces, path types, the Kan
 ## Requirements
 
 ### Requirement: Interval and faces
-The interval `I : Outer 0` SHALL have endpoints `i0`, `i1` and operations `/\`, `\/` and `~` forming a De Morgan algebra, kept in a normal form (a disjunction of conjunctions of `i` and `~i`) so that equality is decided syntactically. A face SHALL be an interval term read as "equals `i1`", using the same normaliser. The core SHALL provide face entailment and endpoint restriction `restrict(v, i ↦ i0 | i1)`.
+The interval `I : Outer 0` SHALL have endpoints `i0`, `i1` and operations `/\`, `\/` and `~` forming a De Morgan algebra, kept in a normal form (a disjunction of conjunctions of `i` and `~i`) so that equality is decided syntactically. A face SHALL be an interval term read as "equals `i1`", using the same normaliser. The core SHALL provide face entailment, endpoint restriction `restrict(v, i ↦ i0 | i1)`, and the cubical pre-types `Partial phi A : Outer u` (systems `[phi1 => u1, …]` agreeing on overlaps) and `Sub A phi u : Outer u` (with `inS` and `outS`, such that `outS (inS x) ⟶ x` and `outS x ⟶ u` under face `phi`), ported from Cubical Agda so that `comp` and related combinators can be written in `std`.
 
 #### Scenario: De Morgan normal form
 - **WHEN** the normaliser is applied to `~(i /\ ~j) \/ (i /\ i)`
@@ -64,7 +64,7 @@ The core SHALL provide `Glue A [phi => (T, e)]` with `glue` and `unglue`, and th
 - **THEN** the result is `b1 (b0 (b1 bzero))` (binary 101)
 
 ### Requirement: Higher inductive types
-An `inductive` constructor MAY take interval arguments with a boundary system and recursive arguments, following the Coquand–Huber–Mörtberg schema as Cubical Agda implements it. For each path-constructor clause of a match, the elaborator SHALL check under every boundary face that the clause agrees with the point clauses. `hcomp` at a HIT SHALL be a formal constructor; `transp` along a constant line is the identity for unparameterised HITs and structural otherwise.
+An `inductive` constructor MAY take interval arguments with a boundary system and recursive arguments, following the Coquand–Huber–Mörtberg schema as Cubical Agda implements it. For each path-constructor clause of a match, the elaborator SHALL check under every boundary face that the clause agrees with the point clauses. `hcomp` at a HIT SHALL be a formal constructor; `transp` along a constant line is the identity for unparameterised HITs, and for parameterised HITs follows Cubical Agda's rules (structural on point constructors, and `hcomp`-adjusted using `transpFill` on path constructors and formal `hcomp`).
 
 #### Scenario: Wrong boundary is rejected
 - **WHEN** `def f (c : Circle) : Bool := match c with | base => true | loop i => false` is checked

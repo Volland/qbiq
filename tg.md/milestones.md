@@ -40,6 +40,7 @@ Gate scenarios marked `gate: "yes"` must pass before the milestone is done. The 
 - delivers:: [[openspec:core-calculus#Conversion by normalisation]]
 - delivers:: [[openspec:core-calculus#Two-level universes#Outer does not contain itself]] {gate: "yes"}
 - delivers:: [[openspec:core-calculus#Strict positivity#Negative occurrence is rejected]] {gate: "yes"}
+- delivers:: [[openspec:core-calculus#Parameterised inductive types#Recursive single-constructor inductive has no eta]] {gate: "yes"}
 - delivers:: [[openspec:core-calculus#String primitive#Code-point view round trip]] {gate: "yes", note: "ADR 0026; parse_nat lands with std"}
 - delivers:: [[openspec:cli#Commands]]
 
@@ -69,6 +70,8 @@ The `Row` sort, the `Eff` family, effect declarations, deep multi-shot handlers,
 - delivers:: [[openspec:effects#Row sort]]
 - delivers:: [[openspec:effects#Prenex row polymorphism]]
 - delivers:: [[openspec:effects#Row kinds]]
+- delivers:: [[openspec:elaboration#Lexicographic structural termination#Higher-order Div recursion terminates in WHNF]] {gate: "yes"}
+- delivers:: [[openspec:effects#Row kinds#Large effect raises the computation universe level]] {gate: "yes"}
 - delivers:: [[openspec:effects#Row kinds#Primitive effect rejected at a type row]] {gate: "yes", note: "ADR 0023"}
 - delivers:: [[openspec:effects#Computation type#Non-empty row unfolds to an ordinary enum]] {gate: "yes", note: "ADR 0025"}
 - delivers:: [[openspec:core-calculus#Evaluator totality#Distinct delay trees are not unfolded]] {gate: "yes", note: "ADR 0024"}
@@ -166,6 +169,7 @@ The `Elab` tier with `elab_rules`, the `Tactic` effect on top of it, reflected `
 - follows:: [[milestones#M7 Higher inductive types]] {strength: soft, note: "Term must mirror the full core, HITs included"}
 - delivers:: [[openspec:macros#Macro and Elab tiers]]
 - delivers:: [[openspec:macros#Macro and Elab tiers#Macro cannot see types]] {gate: "yes"}
+- delivers:: [[openspec:macros#Std sugar#Record update rebuilds the record]] {gate: "yes", note: "Elab-tier record syntax"}
 - delivers:: [[openspec:macros#Macro and Elab tiers#Elab rule is type-directed]] {gate: "yes"}
 - delivers:: [[openspec:cli#Interactive server]]
 - delivers:: [[openspec:cli#Interactive server#Goals at a position]] {gate: "yes", note: "ADR 0031"}

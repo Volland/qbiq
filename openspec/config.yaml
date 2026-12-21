@@ -5,7 +5,7 @@ context: |
   are free-monad data (Eff ε A). The surface is Lean 4-shaped, ASCII and homoiconic: `Syntax` trees are std data and
   the grammar is extensible by hygienic macros (ADRs 0027-0031). Files are .qb, the CLI is `qb`, the implementation is a Rust workspace:
   qb-syntax, qb-core, qb-elab, qb-rt, qb-cli. The intent graph is tg.md/ (overview, principles, constraints,
-  concepts, idioms, milestones); decisions are ADRs 0002-0031 in docs/adr/ (code in 0002-0022 uses the older Rust-shaped syntax).
+  concepts, idioms, milestones); decisions are ADRs 0002-0032 in docs/adr/ (code in 0002-0022 uses the older Rust-shaped syntax).
   Binding rules for every proposal, design and task:
   - Minimal language: the kernel and built-in grammar keep control flow to recursion and `match`; one spelling per
     concept in core and std (user libraries are free). Sugar is a std macro, never a kernel or built-in grammar
@@ -13,13 +13,15 @@ context: |
     (tg.md/principles.md). Examples in M1-M4 scenarios use only the built-in grammar.
   - Every cut feature keeps a teaching error and an idiom in tg.md/idioms.md; a change that cuts something adds both.
     The parser teaches Rust and Unicode spellings; std macros teach kernel cuts.
-  - Metaprograms run in the Macro, Elab and Tactic effects (each extends the one before), share one fuel and never
+  - Metaprograms run in the row-composed Macro, Elab and Tactic effects (`{Macro, Div, Exn MacroError}`,
+    `{Elab, Macro, Div, Exn ElabError}`, `{Tactic, Elab, Macro, Div, Exn TacticError}`), share one fuel and never
     perform IO; macros are hygienic and work on syntax only.
   - Port, do not invent: cubical Kan rules, HIT schema and without-K unification follow Cubical Agda and
     Cockx-Devriese; any deviation needs a new ADR. One golden test per ported rule.
   - Two levels: Type u (fibrant) inside Outer u (non-Kan); no Outer : Outer; strict positivity everywhere;
-    no K; no cumulativity; level and row polymorphism are prenex only. Row parameters are `Row` (Eff is outer)
-    or `TypeRow` (user effects only, Eff is fibrant); Eff at a closed row is the ordinary inductive EffT.
+    no K; no cumulativity; level and row polymorphism are prenex only. Row parameters are `Row u` (Eff is outer;
+    bare `Row` = `Row 0`) or `TypeRow u` (user effects only, Eff is fibrant when A is fibrant; bare `TypeRow` = `TypeRow 0`),
+    with Eff ε A at level max(level(ε), level(A)); Eff at a closed row is the ordinary inductive EffT.
   - Weak-head evaluation is total; conversion never unfolds definitions inside a `later` continuation; only the qb-rt driver may
     diverge (Div is the delay op `later`). The kernel re-checks every term produced by elaboration,
     instance search, macros or tactics.

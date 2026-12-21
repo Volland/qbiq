@@ -28,7 +28,7 @@ A dependent type theory cannot have unrestricted substitution, dependent elimina
 
 **Source:** Pédrot, Tabareau, *The Fire Triangle: How to Mix Substitution, Dependent Elimination, and Effects*, POPL 2020; Vákár, *A Framework for Dependent Types and Effects* (dCBPV⁻).
 
-The consequence is the value-only dependency rule: in `let x = c; k` with a non-empty row, the type of `k` must not mention `x`. A computation returns dependent data by packing it into a Σ.
+The consequence is the value-only dependency rule: in `let x := c` followed by `k` with a non-empty row, the type of `k` must not mention `x`. A computation returns dependent data by packing it into a Σ.
 
 - constrains:: [[openspec:effects#Value-only dependency]] {strength: must}
 - constrains:: [[adr:0002]] {strength: must}
@@ -90,10 +90,10 @@ Cubical type theory with HITs has canonicity: every closed term of a data type r
 
 **Source:** Huber, *Canonicity for Cubical Type Theory*, JAR 2019; Coquand, Huber, Sattler, *Homotopy canonicity for cubical type theory*, FSCD 2019.
 
-Canonicity is what makes `transport(ua(e), x)` and T5's winding number compute. It would be lost by any rule that leaves a closed term stuck, such as a primitive with no Kan reduction.
+Canonicity is what makes `transport (ua e) x` and T5's winding number compute. It would be lost by any rule that leaves a closed term stuck, such as a primitive with no Kan reduction.
 
 - constrains:: [[adr:0002]] {strength: must}
-- constrains:: [[adr:0016]] {strength: must, note: "String's hcomp rule may be stuck only on non-literal tubes"}
+- constrains:: [[adr:0016]] {strength: must, note: "amended by ADR 0026: String's hcomp reduces through List Nat so closed terms never get stuck"}
 - constrains:: [[openspec:core-calculus#String primitive]] {strength: must}
 
 ## Proof-relevant unification
